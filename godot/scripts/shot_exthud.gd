@@ -110,6 +110,7 @@ func _aim_case(what: String, kind: int, gun: int) -> void:
 		if p.slots[i][1] == kind:
 			p.sel = i
 			p.gun = gun
+			w._gun_was = gun  # as if it had been there a game frame ago
 			w.cockpit.target = null
 			var place: Vector3 = w._aim_place()[0] / WorldMap.GODOT_SCALE
 			var away := place.distance_to(Vector3(p.x, -p.y, -p.z))

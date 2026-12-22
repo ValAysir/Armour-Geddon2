@@ -158,6 +158,7 @@ func _car(design: int, gun: int) -> void:
 	w._new_vehicle(design, 1756823, 2400325 + 6000, 0x100)
 	_step(3)
 	w.combat.player.gun = gun
+	w._gun_was = gun  # as if it had been there a game frame ago
 
 
 func _init() -> void:
@@ -209,6 +210,7 @@ func _init() -> void:
 		if w.combat.player.slots.any(func(e): return e[1] == Combat.W.SHELLS):
 			await _case("design %d's shells at a tank" % d, Combat.W.SHELLS, 25, Vector3i(-300, 0, 200), -0x140, "shells")
 			w.combat.player.gun = -120
+			w._gun_was = -120
 			await _case("design %d's shells at an aircraft" % d, Combat.W.SHELLS, 30, Vector3i(500, 0, 300), -0x120, "shells_air")
 			break
 	# Too far, and something of ours.

@@ -71,8 +71,13 @@ static func build() -> ArrayMesh:
 	for z in [-180.0, 300.0]:
 		k.box(Vector3(-176, -26, z), Vector3(176, -23, z + 3), DARK)
 	_turret(k)
+	k.spin = Vector3(25, 3, -78)  # the gun goes up and down about its mantlet
 	_gun(k)
-	return k.commit(ModelKit.material())
+	k.spin = Vector3.ZERO
+	var mesh := k.commit(ModelKit.material())
+	mesh.set_meta("gun", true)  # World viewer raises it (gun_angle)
+	mesh.custom_aabb = mesh.get_aabb().merge(AABB(Vector3(-60, 0, -420), Vector3(120, 420, 420)))  # with it up
+	return mesh
 
 
 ## A track: the run of the tread under the hull, its bars on the outer side.

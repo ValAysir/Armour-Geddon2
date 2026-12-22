@@ -43,6 +43,8 @@ var bomb = null  # where the bombs would land, or null
 enum { AIM_NOSE, AIM_SHOT, AIM_ON }  # only where the nose points (faint); a weapon's; it is on the target
 var aim = null  # where the armed weapon's shots go, or null
 var aim_kind := AIM_NOSE
+var gun: Array = []  # a ground vehicle's gun: [where it points, held at the top (it points higher), the armed weapon is fired by it]
+var land_text := ""  # shells: how far off they come down (`aim` is where)
 var lead: Array = []  # [place, the target's place]: with the cross here the shots hit the moving target
 var diamond: Array = []  # [place, colour]: the missile's lock, sliding onto the target; red once it is set
 var _font: ImageTexture
@@ -128,8 +130,25 @@ func _draw() -> void:
 		var line_at := PackedVector2Array([at + Vector2(0, -6), at + Vector2(6, 0), at + Vector2(0, 6), at + Vector2(-6, 0), at + Vector2(0, -6)])
 		draw_polyline(line_at, Color(0, 0, 0, 0.6), 2.0)
 		draw_polyline(line_at, diamond[1], 1.0)
-	if aim != null:
-		var at: Vector2 = aim.round()
+	var own_gun: bool = not gun.is_empty() and gun[2]
+	if not gun.is_empty():
+		var at: Vector2 = gun[0].round()
+		var c := (GREEN if aim_kind == AIM_ON else colour) if own_gun else Color(1, 1, 1, 0.6)
+		if not own_gun:  # only where it points: a short bar each side
+			draw_rect(Rect2(at + Vector2(-6, 0), Vector2(4, 1)), c)
+			draw_rect(Rect2(at + Vector2(3, 0), Vector2(4, 1)), c)
+		if gun[1]:  # higher than the picture goes
+			for i in 3:
+				draw_rect(Rect2(at + Vector2(-i - 1, i - 12), Vector2.ONE), c)
+				draw_rect(Rect2(at + Vector2(i + 1, i - 12), Vector2.ONE), c)
+			draw_rect(Rect2(at + Vector2(0, -13), Vector2.ONE), c)
+	if land_text != "" and aim != null:  # where the shells come down
+		var p: Vector2 = aim.round()
+		var c := GREEN if aim_kind == AIM_ON else colour
+		_outline(Rect2(p - Vector2(5, 2), Vector2(11, 5)), c)
+		_text(p.x + 9, p.y - 2, land_text, GREEN if aim_kind == AIM_ON else WHITE)
+	if aim != null or own_gun:
+		var at: Vector2 = (gun[0] if own_gun else aim).round()
 		var c := Color(1, 1, 1, 0.45) if aim_kind == AIM_NOSE else (GREEN if aim_kind == AIM_ON else colour)
 		for part in [Rect2(-7, 0, 5, 1), Rect2(3, 0, 5, 1), Rect2(0, -7, 1, 5), Rect2(0, 3, 1, 5), Rect2(0, 0, 1, 1)]:
 			var r := Rect2(at + part.position, part.size)

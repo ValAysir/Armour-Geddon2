@@ -1471,6 +1471,8 @@ func _external_hud_frame() -> void:
 		var at = _bomb_ground()
 		h.bomb = _on_screen(at) if at != null else null
 	h.aim = null
+	h.gun = _gun_mark()
+	h.land_text = ""
 	h.lead = []
 	h.aim_kind = h.AIM_NOSE
 	var lead := _lead()
@@ -1483,6 +1485,8 @@ func _external_hud_frame() -> void:
 	var aim := _aim_place(lead)
 	if not aim.is_empty():
 		h.aim = _on_screen(aim[0])
+		if aim[1] and p.slots[p.sel][1] == Combat.W.SHELLS:
+			h.land_text = "%d M" % (int(aim[0].distance_to(vehicle_node.global_position) / WorldMap.GODOT_SCALE) >> 7)
 		h.aim_kind = h.AIM_SHOT if aim[1] else h.AIM_NOSE
 		if not lead.is_empty():  # on the mark, not on the target, is what hits
 			var g: Vector3 = lead[0]
@@ -1519,6 +1523,70 @@ func _external_hud_frame() -> void:
 ## (a shell at something flying: where it is by then), so that the cross on
 ## the lead mark is a hit.
 const AIM_FAR := 60000.0  # game units
+
+
+# --- Port: the gun going up and down ------------------------------------------
+#
+# A ground vehicle's gun (+$48, 0 level .. -280, 49 degrees up; Tab and Caps
+# Lock, the mouse, the pad's right stick) fires its lasers and shells; its
+# rockets and missiles leave along the nose. The external view 1 marks where
+# the gun points (External hud .gun), whatever is armed; the modern tanks'
+# guns go up with it (_raise_guns). Both move between the game frames.
+var _gun_was := 0  # the driven vehicle's, at the last game frame
+var _slot_gun_was: Array = [0, 0, 0, 0, 0, 0]
+const GUN_TOP := 38.0  # the highest its mark goes in the 320 x 200 layout: below the compass strip
+
+
+## The driven vehicle's gun as drawn now.
+func _gun_now() -> float:
+	return lerpf(_gun_was, combat.player.gun, clock.blend())
+
+
+## Where it points, in the game's axes (ground vehicles stand level).
+func _gun_axis() -> Vector3:
+	var a := combat._axes(0, combat.player.heading, 0)
+	var up := -_gun_now() * TAU / 2048.0
+	return (a[2] * cos(up) - a[1] * sin(up)).normalized()
+
+
+## The gun's mark in the external view (External hud .gun), or [].
+func _gun_mark() -> Array:
+	var p := combat.player
+	if vehicle == null or p.aircraft:
+		return []
+	var armed: bool = p.sel >= 0 and p.sel < p.slots.size() and p.slots[p.sel][1] in [Combat.W.LASER, Combat.W.SHELLS] \
+		and p.slots[p.sel][2] > 0
+	# (A vehicle with no gun of its own shows none until it is raised.)
+	if not armed and p.gun == 0 and not Game.strategy.hardpoints(p.design).any(func(h): return (h[3] & 1) != 0):
+		return []
+	var flip := func(v: Vector3) -> Vector3: return Vector3(v.x, -v.y, -v.z)
+	var body := Combat.godot_basis(p.right, p.down, p.fwd).orthonormalized()
+	var drawn := vehicle_node.global_transform.basis.orthonormalized() * body.inverse()
+	var m := p.muzzle
+	var from: Vector3 = vehicle_node.global_position + drawn * flip.call(p.right * m.x + p.down * m.y + p.fwd * m.z) * WorldMap.GODOT_SCALE
+	var on = _on_screen(from + drawn * flip.call(_gun_axis()) * AIM_FAR * WorldMap.GODOT_SCALE)
+	if on == null or on.x < 0 or on.x >= 320 or on.y >= 200:
+		return []
+	return [Vector2(on.x, maxf(on.y, GUN_TOP)), on.y < GUN_TOP, armed]
+
+
+## The modern models' guns (a mesh with the meta "gun"): ours, and by its
+## record each other slot's, the partner's among them.
+func _raise_guns() -> void:
+	if not Display.lit or combat == null:
+		return
+	if driving and vehicle != null:
+		_raise_gun(vehicle_node, _gun_now())
+	for k in slot_nodes.size():
+		if slot_nodes[k].visible:
+			_raise_gun(slot_nodes[k], lerpf(_slot_gun_was[k], combat.players[k].gun, clock.blend()))
+
+
+func _raise_gun(n: MeshInstance3D, gun: float) -> void:
+	if n.mesh != null and n.mesh.has_meta("gun"):
+		n.set_instance_shader_parameter("gun_angle", -gun * TAU / 2048.0)
+
+
 func _aim_place(lead := []) -> Array:
 	var p := combat.player
 	var kind: int = p.slots[p.sel][1] if p.sel >= 0 and p.sel < p.slots.size() and p.slots[p.sel][2] > 0 else -1
@@ -1528,7 +1596,7 @@ func _aim_place(lead := []) -> Array:
 	var shell: bool = kind == Combat.W.SHELLS
 	var axis: Vector3 = p.fwd
 	if shell or (kind == Combat.W.LASER and not p.aircraft):
-		axis = combat._axes(p.gun, p.heading, 0)[2]
+		axis = _gun_axis()
 	var m := p.muzzle
 	var body := Combat.godot_basis(p.right, p.down, p.fwd).orthonormalized()
 	var drawn := vehicle_node.global_transform.basis.orthonormalized() * body.inverse()
@@ -2180,6 +2248,7 @@ func _radar() -> void:
 
 
 func _remember() -> void:
+	_gun_was = combat.player.gun
 	prev_pos = Vector2(vehicle.x, vehicle.z)
 	prev_heading = vehicle.heading_radians()
 	prev_altitude = vehicle.altitude
@@ -3277,6 +3346,7 @@ func _world_frame(fire: bool, decoy: bool) -> void:
 	for k in Strategy.SLOTS:
 		var v: Strategy.VehicleSlot = strategy.slots[k]
 		slot_prev[k] = _sim_place(v.sim) if v.sim != null else null
+		_slot_gun_was[k] = combat.players[k].gun
 	for i in combat.units.size():
 		_unit_prev[i] = _unit_place(combat.units[i]) if combat.units[i].active else null
 	if slot >= 0 and driving:
@@ -4188,6 +4258,7 @@ func _draw_slots(t: float) -> void:
 		n.visible = true
 		var at := _slot_at(k)
 		n.transform = Transform3D(at.basis.scaled(Vector3.ONE * WorldMap.GODOT_SCALE), at.origin)
+	_raise_guns()
 
 
 ## 0x21A18, once a vertical blank: while 0x219B0 counts down, BPLCON1 takes

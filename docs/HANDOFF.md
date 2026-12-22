@@ -106,6 +106,7 @@ Godot 4.3 (standard build). From the `godot` folder:
     xvfb-run -a godot --rendering-driver opengl3 -s scripts/shot_glide.gd        # port: enemies, our undriven vehicles, boxes and the lead mark move evenly every display frame and stay together
     xvfb-run -a godot --rendering-driver opengl3 -s scripts/shot_terrain.gd [-- air | near]     # the modern look's terrain: a sculpted hill from the ground (morning, evening) or the air, the floor's relief; near: the rock close up
 
+    godot --headless -s scripts/shot_gun.gd        # port: the tanks' gun: its mark over view 5 for every weapon and height, the modern models' guns, another slot's
     godot --headless -s scripts/shot_netstate.gd                              # two players: the game as values, there and back, sizes
     godot --headless -s scripts/shot_net.gd -- host & godot --headless -s scripts/shot_net.gd -- guest      # two players, two copies: join, screens, driving, shots, pause, wrecks, the same vehicle, a drop, rejoin, load, the end; a number after host / guest holds packets back so many ms
     godot --headless -s scripts/shot_net2.gd -- host & godot --headless -s scripts/shot_net2.gd -- guest    # strangers, nonsense, the hangar, lifts, refuelling, flying, playing on alone
@@ -190,6 +191,13 @@ Effects.boom. The original look still draws the game's explosion shapes and smok
 moves is drawn between its last two game frames (World viewer._between: _unit_at, _slot_at, _shot_at; _drawn_pos
 for anything), so marks and cameras must use _drawn_pos, not _godot_pos; the game's own sums keep _godot_pos. Not
 yet so: our own wrecks as they tumble.
+
+## The modern look's tests without a graphics card
+
+Under a software renderer (llvmpipe) the modern look takes minutes a frame: shot_exthud, shot_lead, shot_rotor, shot_lift,
+shot_enemies, shot_weapons, shot_model and shot_lit then print nothing at all before a time limit. Run them with --headless:
+the checks work, only the screenshots fail ("SCRIPT ERROR" at save_png). Make sure a test printed something before
+calling its output unchanged.
 
 ## Two players (22 December 2026)
 

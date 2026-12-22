@@ -34,6 +34,9 @@ uniform float night_level = 0.22;  // the hull's brightness at full night agains
 // 1: about the up axis standing at UV (x, z), 2: a propeller, about the
 // fore-and-aft axis through UV (x, y); model units.
 instance uniform float rotor_angle = 0.0;
+// A tank's gun (World viewer._raise_guns): the parts flagged 3 go up by this
+// (radians) about the axis across the hull at UV (height y, z).
+instance uniform float gun_angle = 0.0;
 
 // A map object's draw distance (World viewer._apply_view_level), as Shapes'
 // shader has it: 0 no limit; in the far view the fog's distance instead.
@@ -45,7 +48,14 @@ varying vec3 local_at;
 varying float shine;
 
 void vertex() {
-	if (UV2.x > 1.5) {
+	vec3 made_at = VERTEX;
+	if (UV2.x > 2.5) {
+		float s = sin(gun_angle);
+		float c = cos(gun_angle);
+		vec2 p = VERTEX.yz - UV;
+		VERTEX.yz = UV + vec2(p.x * c - p.y * s, p.x * s + p.y * c);
+		NORMAL.yz = vec2(NORMAL.y * c - NORMAL.z * s, NORMAL.y * s + NORMAL.z * c);
+	} else if (UV2.x > 1.5) {
 		float s = sin(rotor_angle);
 		float c = cos(rotor_angle);
 		vec2 p = VERTEX.xy - UV;
@@ -59,7 +69,7 @@ void vertex() {
 		NORMAL.xz = vec2(NORMAL.x * c - NORMAL.z * s, NORMAL.x * s + NORMAL.z * c);
 	}
 	world_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	local_at = VERTEX;
+	local_at = UV2.x > 2.5 ? made_at : VERTEX;  // the plating stays on the gun
 	if (draw_limit > 0.0) {
 		vec3 off = abs(MODEL_MATRIX[3].xyz - view_camera);
 		if (fog_on > 0.5 ? length(off) > fog_end * 1.5 : max(max(off.x, off.y), off.z) > draw_limit) {

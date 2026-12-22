@@ -12,7 +12,8 @@ const ALPHA_LIGHT := 0.0
 var st := SurfaceTool.new()
 ## Parts that spin: set before making them, back to ZERO after. y: 1 for a
 ## rotor (its axis up y, standing at x and z), 2 for a propeller (its axis
-## along z, through x and, in the z component, its height y). Kept in every
+## along z, through x and, in the z component, its height y), 3 for a gun
+## (raised about the axis across the hull at height x and at z). Kept in every
 ## vertex's UV (the axis) and UV2.x (the kind) for the shader's rotor_angle
 ## (modern_model.gdshader).
 var spin := Vector3.ZERO
