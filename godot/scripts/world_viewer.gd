@@ -171,7 +171,9 @@ var _frames := 0
 ## The other deployed slots' vehicles, which drive themselves (Strategy.slot_pass):
 ## a node each, and where they were a game frame ago for blending.
 var slot_nodes: Array[MeshInstance3D] = []
-var slot_prev: Array = []
+var slot_prev: Array = []  # by slot: where the vehicle was a game frame ago (Transform3D), or null
+var _unit_prev: Array = []  # the same for the computer's units
+var marks := preload("res://scripts/target_marks.gd").new()  # port: the targeting display's marks in the cockpit
 var slot_shown: Array = []  # design shown on each node
 
 
@@ -251,6 +253,8 @@ func _ready() -> void:
 	window_rect.visible = false
 	window_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(window_rect)
+	marks.visible = false
+	layer.add_child(marks)
 	sight_rect.size = Vector2(320, Cockpit.WINDOW_H)
 	sight_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sight_rect.visible = false
@@ -323,6 +327,7 @@ func _ready() -> void:
 		combat_node.add_child(n)
 		if i < Combat.UNITS:
 			unit_nodes.append(n)
+			_unit_prev.append(null)
 		else:
 			shot_nodes.append(n)
 			_shot_prev.append(null)
@@ -1259,6 +1264,7 @@ func _draw_horizon() -> void:
 	_fog_frame()
 	_compass_frame()
 	_external_hud_frame()
+	_marks_frame()
 	if Display.lit:
 		var cam := window_cam if window_rect.visible else camera
 		_shadow_catcher.position = Vector3(cam.global_position.x, 0.01, cam.global_position.z)
@@ -1339,7 +1345,8 @@ func _compass_frame() -> void:
 	if combat != null:
 		for u in combat.units:
 			if u.active and not u.destroyed:
-				add.call(u.x, u.z, COMPASS_UNITS, Compass.Kind.ENEMY)
+				var at := _drawn_pos(u) / sc
+				add.call(at.x, -at.z, COMPASS_UNITS, Compass.Kind.ENEMY)
 	for st in map.structures:
 		if st.dead or st.health < 0:
 			continue
@@ -1433,7 +1440,7 @@ func _external_hud_frame() -> void:
 			name = "OUR VEHICLE"
 		h.target_text = "%s  %d M" % [name, maxi(absi(sim.x - t.x), absi(sim.z - t.z)) >> 7]
 		if not _external_box(t, Cockpit.BOX_RED if h.locked else Cockpit.BOX_GREEN):
-			var l := camera.global_transform.affine_inverse() * _godot_pos(t)
+			var l := camera.global_transform.affine_inverse() * _drawn_pos(t)
 			var d := Vector2(l.x, -l.y)
 			if l.z > 0.0:
 				d = Vector2(-1.0 if l.x < 0.0 else 1.0, 0.25)  # behind the camera: the shorter way round
@@ -1446,6 +1453,12 @@ func _external_hud_frame() -> void:
 	h.lead = []
 	h.aim_kind = h.AIM_NOSE
 	var lead := _lead()
+	if not lead.is_empty():  # ahead of the target as it is drawn, by a lead on its way from the last one
+		var ahead: Vector3 = lead[0] - _game_place(c.target)
+		if _lead_was.size() > 0 and _lead_was[0] == c.target and _lead_was[1] == p.sel:
+			ahead = _lead_was[2].lerp(ahead, clock.blend())
+		var from := _drawn_pos(c.target) / WorldMap.GODOT_SCALE
+		lead[0] = Vector3(from.x, -from.y, -from.z) + ahead
 	var aim := _aim_place(lead)
 	if not aim.is_empty():
 		h.aim = _on_screen(aim[0])
@@ -1453,7 +1466,7 @@ func _external_hud_frame() -> void:
 		if not lead.is_empty():  # on the mark, not on the target, is what hits
 			var g: Vector3 = lead[0]
 			var on = _on_screen(Vector3(g.x, -g.y, -g.z) * WorldMap.GODOT_SCALE)
-			var from = _on_screen(_godot_pos(c.target))
+			var from = _on_screen(_drawn_pos(c.target))
 			if on != null and from != null and Rect2(0, 0, 320, 200).has_point(on):
 				h.lead = [on, from]
 				if h.aim != null and h.aim.distance_to(on) <= _lead_radius(lead[0]):
@@ -1519,7 +1532,7 @@ func _aim_place(lead := []) -> Array:
 		far = minf(far, combat.weapon_reach())
 		var t = cockpit.target
 		if t != null:
-			var there := _godot_pos(t) / WorldMap.GODOT_SCALE
+			var there := _drawn_pos(t) / WorldMap.GODOT_SCALE
 			if not lead.is_empty():
 				there = flip.call(lead[0])
 			var d := (there - from).dot(dir)
@@ -1538,6 +1551,14 @@ func _aim_place(lead := []) -> Array:
 # the external view 1 where the target will be, for the cross. It turns green
 # when the shots would hit. Missiles steer and bombs have their own mark.
 const LEAD_FLYING := 3000.0  # game units up: not on the ground
+
+
+var _lead_now: Array = []  # [the target, the weapon, how far ahead of it] at the last game frame
+var _lead_was: Array = []  # and at the one before
+
+
+static func _game_place(t) -> Vector3:
+	return Vector3(t.x, t.y, t.z)
 
 
 func _lead() -> Array:
@@ -1581,7 +1602,51 @@ func _cockpit_lead() -> Array:
 	if at.x < 0 or at.x >= 320 or at.y < 0 or at.y >= Cockpit.WINDOW_H:
 		return []
 	var on := _target_on_screen(cockpit.target)
-	return [Vector2i(at.round()), at.distance_to(sight) <= _lead_radius(lead[0]), on[0] if not on.is_empty() else null]
+	return [Vector2i(at.round()), at.distance_to(sight) <= _lead_radius(lead[0]), on[0] if not on.is_empty() else null, at]
+
+
+var _marked: Array = []  # [target, colour] boxed in the cockpit's window (_auto_target)
+var _mark_was: Array = []  # [the target, the weapon, the lead mark, the lock icon] a game frame ago
+## The cockpit's marks for this display frame: the boxes on their targets as
+## drawn; the lead mark and the lock's icon, which the game frames move, on
+## their way from the last place to this one.
+func _marks_frame() -> void:
+	var c := cockpit
+	marks.visible = views.kind == Views.COCKPIT and driving and not watching and wreck == null and c != null and c.modern_targeting
+	if not marks.visible:
+		return
+	marks.boxes = []
+	for e in _marked:
+		var at := _drawn_pos(e[0])
+		var on = _in_window(at)
+		if on != null:
+			var d := window_cam.global_position.distance_to(at) / WorldMap.GODOT_SCALE
+			marks.boxes.append([on, clampf(TARGET_RADIUS * Cockpit.VIEW_FOCAL / maxf(d, 1.0), 4.0, 24.0), e[1]])
+	var t := clock.blend()
+	var same: bool = _mark_was.size() > 0 and _mark_was[0] == c.target and _mark_was[1] == combat.player.sel
+	marks.lead = []
+	if not c.lead_mark.is_empty() and c.target != null:
+		var at: Vector2 = c.lead_mark[3]
+		if same and not _mark_was[2].is_empty():
+			at = _mark_was[2][3].lerp(at, t)
+		marks.lead = [at + Vector2(1, 0.5), c.lead_mark[1], _in_window(_drawn_pos(c.target))]  # (the window's middle is at 160, 54.5)
+	marks.diamond = []
+	if not c.lock_diamond.is_empty() and c.target != null:
+		var at := Vector2(c.icon)
+		if same:
+			at = Vector2(_mark_was[3]).lerp(at, t)
+		at += Vector2(8, 7.5)
+		var on = _in_window(_drawn_pos(c.target))
+		marks.diamond = [on if c.locked and on != null else at, c.lock_diamond[1]]
+	marks.queue_redraw()
+
+
+## A place in the cockpit's window, in the 320 x 200 layout; null when it is not in it.
+func _in_window(at: Vector3):
+	if window_cam.is_position_behind(at):
+		return null
+	var p := window_cam.unproject_position(at) * 320.0 / window_vp.size.x
+	return p if Rect2(0, 0, 320, Cockpit.WINDOW_H).has_point(p) else null
 
 
 ## The armed weapon's hardpoint is a turret (mask bit 0): its sight follows the gun.
@@ -1594,12 +1659,12 @@ func _sel_turret() -> bool:
 
 ## A box over `t` in the external view; false when it is out of the picture.
 func _external_box(t, colour: Color) -> bool:
-	var at := _godot_pos(t)
+	var at := _drawn_pos(t)
 	var on = _on_screen(at)
 	if on == null or on.x < 0 or on.x >= 320 or on.y < 0 or on.y >= 200:
 		return false
 	var d := camera.global_position.distance_to(at) / WorldMap.GODOT_SCALE
-	external_hud.boxes.append([on.round(), float(clampi(int(TARGET_RADIUS * Cockpit.VIEW_FOCAL / maxf(d, 1.0)), 4, 30)), colour])
+	external_hud.boxes.append([on, clampf(TARGET_RADIUS * Cockpit.VIEW_FOCAL / maxf(d, 1.0), 4.0, 30.0), colour])
 	return true
 
 
@@ -1853,13 +1918,13 @@ func _new_cockpit(design: int) -> void:
 func _camera(pos: Vector3, basis: Basis) -> void:
 	views.blend = clock.blend()  # port: the views turn between game frames too
 	var c := cockpit
-	var target = _godot_pos(c.target) if c.target != null else null
+	var target = _drawn_pos(c.target) if c.target != null else null
 	var sh = views.shot
 	if sh != null and sh.state < 0:
 		sh = null
 	var tr = null
 	var t2 = _second_target()
-	views.target2 = Vector3(t2.x, -t2.y, -t2.z) * WorldMap.GODOT_SCALE if t2 != null else null
+	views.target2 = _drawn_pos(t2) if t2 != null else null
 	var lf := strategy.lift_for(slot) if slot >= 0 else -1
 	views.lift_at = Vector3(strategy.lifts[lf].x, 0, -strategy.lifts[lf].z) * WorldMap.GODOT_SCALE if lf >= 0 else null
 	for attempt in 2:
@@ -2151,6 +2216,8 @@ func _drive(delta: float) -> void:
 	_draw_combat()
 	_draw_slots(t)
 	_draw_puffs()
+	_external_hud_frame()
+	_marks_frame()
 
 
 func _where() -> Array:
@@ -2606,6 +2673,8 @@ func _fly(delta: float) -> void:
 	_draw_combat()
 	_draw_slots(t)
 	_draw_puffs()
+	_external_hud_frame()
+	_marks_frame()
 
 
 ## Which crash an aircraft's landing checks found (0x157A6.., 0x15886..,
@@ -2860,6 +2929,8 @@ func _draw_combat() -> void:
 			_wreck_seen.erase(u)
 			continue
 		_place(unit_nodes[i], u.shape_off, u.x, u.y, u.z, Combat.godot_basis(u.right, u.down, u.fwd), true)
+		var at := _unit_at(i)
+		unit_nodes[i].transform = Transform3D(at.basis.scaled(Vector3.ONE * WorldMap.GODOT_SCALE), at.origin)
 	if Display.lit:
 		_effects_frame()
 		_shot_lights()
@@ -2870,7 +2941,59 @@ func _draw_combat() -> void:
 			shot_nodes[i].visible = false
 			continue
 		_place(shot_nodes[i], s.shape_off, s.x, s.y, s.z, Combat.godot_basis(s.right, s.down, s.fwd))
+		if not Combat.BOOMS.has(s.state):
+			shot_nodes[i].position = _shot_at(i)
 	_shot_lights()
+
+
+# --- Port: between the game frames --------------------------------------------
+#
+# The game moves everything ten times a second. What moves is drawn between
+# where it was a game frame ago and where it is, as the driven vehicle and the
+# camera are, so it glides, and stays put against the view as both move.
+
+const JUMP := 150.0  # Godot units in one game frame: not flown, put there (a record used again, a teleport)
+
+
+func _between(was, now: Transform3D) -> Transform3D:
+	if was == null or was.origin.distance_to(now.origin) > JUMP:
+		return now
+	var t := clock.blend()
+	return Transform3D(Basis(was.basis.get_rotation_quaternion().slerp(now.basis.get_rotation_quaternion(), t)), was.origin.lerp(now.origin, t))
+
+
+static func _unit_place(u: Combat.Body) -> Transform3D:
+	return Transform3D(Combat.godot_basis(u.right, u.down, u.fwd).orthonormalized(), Vector3(u.x, -u.y, -u.z) * WorldMap.GODOT_SCALE)
+
+
+static func _sim_place(sim) -> Transform3D:
+	if sim is GroundVehicle:
+		return Transform3D(Basis(Vector3.UP, sim.heading_radians()), Vector3(sim.x, sim.altitude, -sim.z) * WorldMap.GODOT_SCALE)
+	return Transform3D(sim.godot_basis().orthonormalized(), Vector3(sim.x, -sim.y, -sim.z) * WorldMap.GODOT_SCALE)
+
+
+## Unit i, and the vehicle of slot k that nobody drives, as drawn now.
+func _unit_at(i: int) -> Transform3D:
+	return _between(_unit_prev[i], _unit_place(combat.units[i]))
+
+
+func _slot_at(k: int) -> Transform3D:
+	return _between(slot_prev[k], _sim_place(strategy.slots[k].sim))
+
+
+## Where `t` (what _godot_pos takes) is drawn now.
+func _drawn_pos(t) -> Vector3:
+	if t is Combat.Body:
+		var i := combat.units.find(t)
+		if i >= 0:
+			return _unit_at(i).origin
+	if t is Combat.Body or t is Aircraft or t is GroundVehicle:
+		for k in strategy.slots.size():
+			var v: Strategy.VehicleSlot = strategy.slots[k]
+			if v.sim != null and v.wreck == null and v.deployed and not (k == slot and driving) \
+					and (is_same(t, v.sim) or is_same(t, combat.players[k])):
+				return _slot_at(k).origin
+	return _godot_pos(t)
 
 
 # --- Port (Display.lit): shots, explosions and smoke (Effects) ----------------
@@ -2885,7 +3008,7 @@ func _shot_at(i: int) -> Vector3:
 	var s := combat.shots[i]
 	var at := Vector3(s.x, -s.y, -s.z) * WorldMap.GODOT_SCALE
 	var was = _shot_prev[i]
-	if not Display.lit or was == null or was.distance_to(at) > 150.0:  # (a record used again)
+	if was == null or was.distance_to(at) > JUMP:
 		return at
 	return was.lerp(at, clock.blend())
 
@@ -2940,7 +3063,7 @@ func _effects_frame() -> void:
 	for u in combat.units:
 		if not u.active:
 			continue
-		var at := Vector3(u.x, -u.y, -u.z) * WorldMap.GODOT_SCALE
+		var at := _drawn_pos(u)
 		if u.state == Combat.S_WRECK:
 			if not _wreck_seen.has(u):
 				_wreck_seen[u] = true
@@ -3102,7 +3225,9 @@ func _world_frame(fire: bool, decoy: bool) -> void:
 	strategy.vblank(5)
 	for k in Strategy.SLOTS:
 		var v: Strategy.VehicleSlot = strategy.slots[k]
-		slot_prev[k] = Vector2(v.sim.x, v.sim.z) if v.sim != null else null
+		slot_prev[k] = _sim_place(v.sim) if v.sim != null else null
+	for i in combat.units.size():
+		_unit_prev[i] = _unit_place(combat.units[i]) if combat.units[i].active else null
 	if slot >= 0 and driving:
 		strategy.slot_keep(slot)
 	for i in combat.shots.size():
@@ -3166,6 +3291,7 @@ func _auto_target() -> void:
 	c.target_boxes = []
 	c.lock_diamond = []
 	c.lead_mark = []
+	_marked = []
 	if not c.modern_targeting:
 		return
 	if combat.fired_at != null:
@@ -3208,6 +3334,7 @@ func _auto_target() -> void:
 		if f[0] == pick:
 			colour = Cockpit.BOX_RED if ready else Cockpit.BOX_GREEN
 		c.target_boxes.append([f[1], half, colour])
+		_marked.append([f[0], colour])
 	# A sticky target outside the radar's list (a structure picked with
 	# Shift+T) still gets its box.
 	if pick != null and not found.any(func(f): return f[0] == pick):
@@ -3215,6 +3342,7 @@ func _auto_target() -> void:
 		if not on.is_empty():
 			c.target_boxes.append([on[0], clampi(int(TARGET_RADIUS * Cockpit.VIEW_FOCAL / maxf(on[1], 1.0)), 4, 24),
 				Cockpit.BOX_RED if ready else Cockpit.BOX_GREEN])
+			_marked.append([pick, Cockpit.BOX_RED if ready else Cockpit.BOX_GREEN])
 	c.lead_mark = _cockpit_lead()
 	if missile and pick != null:
 		c.lock_diamond = [c.icon + Vector2i(7, 7), Cockpit.BOX_RED if ready else Cockpit.BOX_GREEN]
@@ -3228,7 +3356,11 @@ func _cockpit_frame() -> void:
 	var p := combat.player
 	if c.target != null and not _target_alive(c.target):
 		c.target = null
+	_mark_was = [c.target, p.sel, c.lead_mark, c.icon]
 	_auto_target()
+	_lead_was = _lead_now
+	var lead := _lead()
+	_lead_now = [c.target, p.sel, lead[0] - _game_place(c.target)] if not lead.is_empty() else []
 	combat.player.lock = c.target if (c.target is Combat.Body or c.target is WorldMap.Structure) else null
 	var sim = plane if plane != null else vehicle
 	_frames += 1
@@ -4009,15 +4141,8 @@ func _draw_slots(t: float) -> void:
 			_skin_vehicle(n)
 			slot_shown[k] = v.design
 		n.visible = true
-		var now := Vector2(sim.x, sim.z)
-		var was: Vector2 = slot_prev[k] if slot_prev[k] != null else now
-		var p := was.lerp(now, t)
-		if sim is GroundVehicle:
-			n.transform = Transform3D(Basis(Vector3.UP, sim.heading_radians()).scaled(
-				Vector3.ONE * WorldMap.GODOT_SCALE), Vector3(p.x, sim.altitude, -p.y) * WorldMap.GODOT_SCALE)
-		else:
-			n.transform = Transform3D(sim.godot_basis().scaled(Vector3.ONE * WorldMap.GODOT_SCALE),
-				Vector3(p.x, -sim.y, -p.y) * WorldMap.GODOT_SCALE)
+		var at := _slot_at(k)
+		n.transform = Transform3D(at.basis.scaled(Vector3.ONE * WorldMap.GODOT_SCALE), at.origin)
 
 
 ## 0x21A18, once a vertical blank: while 0x219B0 counts down, BPLCON1 takes

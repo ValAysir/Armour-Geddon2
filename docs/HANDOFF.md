@@ -103,6 +103,7 @@ Godot 4.3 (standard build). From the `godot` folder:
     xvfb-run -a godot --rendering-driver opengl3 -s scripts/shot_exthud.gd [-- off]     # port: the HUD over the external view 1 (external_hud.gd, World viewer._external_hud_frame): radar, picking, lock, payload, arrow, bomb mark, and the aiming cross (_aim_place) against shots really fired
     xvfb-run -a godot --rendering-driver opengl3 -s scripts/shot_lead.gd         # port: the lead mark (Combat.lead) in the cockpit and the external view 1 against shots really fired at crossing targets; run it after changing a shot's flight
     xvfb-run -a godot --rendering-driver opengl3 -s scripts/shot_weapons.gd [-- part]  # port: the modern look's weapons, trails and explosions (part: bomb night tank fighter enemy wreck pods battle; one part alone is drawn at full size)
+    xvfb-run -a godot --rendering-driver opengl3 -s scripts/shot_glide.gd        # port: enemies, our undriven vehicles, boxes and the lead mark move evenly every display frame and stay together
     xvfb-run -a godot --rendering-driver opengl3 -s scripts/shot_terrain.gd [-- air | near]     # the modern look's terrain: a sculpted hill from the ground (morning, evening) or the air, the floor's relief; near: the rock close up
 
 Screenshots go to Godot's `user://selftest/` folder; each script prints its checks.
@@ -179,8 +180,10 @@ second surface (shaders/halo.gdshader; none in the screens' windows). World view
 between game frames (_shot_at, the weapon camera too) and tells Effects (scripts/effects.gd) what blew up, where and
 how big; an explosion waits for its shot to be drawn arriving. Effects is one MultiMesh used in turn: a particle is
 written once and the shader moves it by its age, on the game clock, so it stops with P. To change a blast, edit
-Effects.boom. The original look still draws the game's explosion shapes and smoke discs. The computer's units
-themselves are still drawn only once a game frame (10 a second).
+Effects.boom. The original look still draws the game's explosion shapes and smoke discs. Everything that
+moves is drawn between its last two game frames (World viewer._between: _unit_at, _slot_at, _shot_at; _drawn_pos
+for anything), so marks and cameras must use _drawn_pos, not _godot_pos; the game's own sums keep _godot_pos. Not
+yet so: our own wrecks as they tumble.
 
 ## Things known to be approximate or open
 

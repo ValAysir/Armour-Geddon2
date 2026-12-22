@@ -176,7 +176,8 @@ const BOX_RED := Color(1, 0.25, 0.25)
 var modern_targeting := false
 var target_boxes: Array = []
 var lock_diamond: Array = []
-var lead_mark: Array = []  # [place, the sight is on it, the target's place or null]: put the sight here to hit
+## [place, the sight is on it, the target's place or null, the place to a fraction]: put the sight here to hit.
+var lead_mark: Array = []  # (these three as at the last game frame; drawn by World viewer._marks_frame)
 const LEAD := Color(1, 0.72, 0.2)
 var _design := 0
 var _overlay_img: Image
@@ -447,7 +448,6 @@ func sight_image(pal: PackedColorArray, text: GameText, in_cockpit := true) -> I
 		img = Image.create(320, WINDOW_H, false, Image.FORMAT_RGBA8)
 		_dots(img, pal)
 		_hud(img, c, text)
-		_targeting(img)
 		img.blend_rect(_overlay_img, Rect2i(0, 0, 320, WINDOW_H), Vector2i.ZERO)
 		if bomb_point != null:
 			_bomb_sight(img, bomb_point, c, pal[31])
@@ -598,55 +598,6 @@ func _hud_note(img: Image, c: Color, text: GameText) -> void:
 		for x in range(lo, hi + 1):
 			if tb[y * 320 + x] != 0xEF and x + dx >= 0 and x + dx < 320:
 				img.set_pixel(x + dx, y, c)
-
-
-## Port: the targeting display's boxes and diamond, over the world and under
-## the cockpit pieces.
-func _targeting(img: Image) -> void:
-	for b in target_boxes:
-		var c: Vector2i = b[0]
-		var h: int = b[1]
-		_rect_outline(img, Rect2i(c.x - h, c.y - h, h * 2, h * 2), b[2])
-	if not lead_mark.is_empty():
-		var at: Vector2i = lead_mark[0]
-		var col: Color = BOX_GREEN if lead_mark[1] else LEAD
-		if lead_mark[2] != null:  # dots from the target to it
-			var d := Vector2(at - lead_mark[2])
-			for i in range(6, int(d.length()) - 4, 3):
-				_dot(img, lead_mark[2] + Vector2i((d.normalized() * i).round()), col)
-		for p in LEAD_RING:
-			_dot(img, at + p, col)
-			_dot(img, at + Vector2i(-p.y, p.x), col)
-			_dot(img, at - p, col)
-			_dot(img, at + Vector2i(p.y, -p.x), col)
-	if not lock_diamond.is_empty():
-		var c: Vector2i = lock_diamond[0]
-		var col: Color = lock_diamond[1]
-		var r := 6
-		for i in r + 1:
-			for p in [Vector2i(c.x - r + i, c.y - i), Vector2i(c.x + r - i, c.y - i),
-					Vector2i(c.x - r + i, c.y + i), Vector2i(c.x + r - i, c.y + i)]:
-				if p.x >= 0 and p.x < 320 and p.y >= 0 and p.y < img.get_height():
-					img.set_pixel(p.x, p.y, col)
-
-
-const LEAD_RING := [Vector2i(4, -1), Vector2i(4, 0), Vector2i(4, 1), Vector2i(3, 2), Vector2i(3, 3), Vector2i(2, 3)]
-
-
-func _dot(img: Image, p: Vector2i, col: Color) -> void:
-	if p.x >= 0 and p.x < 320 and p.y >= 0 and p.y < img.get_height():
-		img.set_pixel(p.x, p.y, col)
-
-
-func _rect_outline(img: Image, r: Rect2i, col: Color) -> void:
-	for x in range(r.position.x, r.end.x + 1):
-		for y in [r.position.y, r.end.y]:
-			if x >= 0 and x < 320 and y >= 0 and y < img.get_height():
-				img.set_pixel(x, y, col)
-	for y in range(r.position.y, r.end.y + 1):
-		for x in [r.position.x, r.end.x]:
-			if x >= 0 and x < 320 and y >= 0 and y < img.get_height():
-				img.set_pixel(x, y, col)
 
 
 ## 0xEAA4's marks: each EORs plane 2 of the ground (colour 8) to colour 12.
