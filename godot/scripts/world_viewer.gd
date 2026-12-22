@@ -143,6 +143,11 @@ const WRECK_HOLD := 20  # port: game frames the scene stays after the wreck is g
 var puffs: Array[Combat.Puff]:  # the smoke (Combat.puffs, shared with the wrecks nobody drives)
 	get:
 		return combat.puffs
+## Port (Display.lit): the modern look's explosions, trails and smoke.
+var fx: Effects = null
+var _shot_prev: Array = []  # by shot: where it was a game frame ago (Vector3), or null if it was not in flight
+var _shot_seen: Array = []  # by shot: [state, shape offset, mesh] as last drawn
+var _wreck_seen := {}  # wrecks (Wreck, or a unit's record) whose first explosion is done
 var puff_nodes: Array[MeshInstance3D] = []
 var _puff_mats := {}
 var cockpit: Cockpit
@@ -320,6 +325,8 @@ func _ready() -> void:
 			unit_nodes.append(n)
 		else:
 			shot_nodes.append(n)
+			_shot_prev.append(null)
+			_shot_seen.append([-1, 0, null])
 	for k in Strategy.SLOTS:
 		var n := MeshInstance3D.new()
 		n.visible = false
@@ -1046,7 +1053,8 @@ func _apply_lighting() -> void:
 	if _lit_built != Display.lit:
 		_lit_built = Display.lit
 		_pal_key = []  # the meshes are made again with the other shader (_daylight)
-		_glow_mat = null
+		if fx != null:
+			fx.clear()
 	sun.visible = Display.lit
 	_shadow_catcher.visible = Display.lit
 	_ground_glow.visible = Display.lit
@@ -1856,7 +1864,7 @@ func _camera(pos: Vector3, basis: Basis) -> void:
 	views.lift_at = Vector3(strategy.lifts[lf].x, 0, -strategy.lifts[lf].z) * WorldMap.GODOT_SCALE if lf >= 0 else null
 	for attempt in 2:
 		tr = views.camera(pos, basis, c.eye, float(_shake()), target, _towers,
-			sh.heading if sh != null else 0, Vector3(sh.x, -sh.y, -sh.z) * WorldMap.GODOT_SCALE if sh != null else null,
+			sh.heading if sh != null else 0, _shot_at(combat.shots.find(sh)) if sh != null else null,
 			Combat.godot_basis(sh.right, sh.down, sh.fwd) if sh != null else Basis(),
 			sh != null and sh.state == Combat.S_MISSILE, WorldMap.GODOT_SCALE)
 		if tr != null:
@@ -2715,6 +2723,15 @@ func _wreck_frame() -> bool:
 
 
 func _draw_puffs() -> void:
+	if Display.lit:  # port: real smoke (Effects) in their place; the trails are the shots' own (_draw_combat)
+		for n in puff_nodes:
+			n.visible = false
+		if fx != null:
+			for p in combat.new_smoke:
+				fx.smoke(Vector3(p[0].x, -p[0].y, -p[0].z) * WorldMap.GODOT_SCALE, clampf(p[1] * WorldMap.GODOT_SCALE, 1.0, 2.4), p[1] >= 250)
+		combat.new_smoke.clear()
+		return
+	combat.new_smoke.clear()
 	var colours := _world_pal()
 	var face := camera.global_transform.basis
 	for k in puffs.size():
@@ -2742,10 +2759,13 @@ func _draw_wreck(t: float) -> void:
 	_update_panel(0)
 	if w.state == Wreck.GONE:
 		vehicle_node.visible = false
+	elif w.state == Wreck.BLAST and Display.lit:
+		vehicle_node.visible = false
 	elif w.state == Wreck.BLAST:  # the record is drawn as the explosion shape
 		vehicle_node.mesh = _combat_mesh(w.blast)
 		_skin_vehicle(vehicle_node, false)
 	_draw_combat()
+	_wreck_fire(w, pos, w.state == Wreck.BLAST, w.state == Wreck.GONE)
 	_draw_slots(t)
 	_draw_puffs()
 
@@ -2835,17 +2855,124 @@ func _draw_combat() -> void:
 		var u := combat.units[i]
 		if not u.active:
 			unit_nodes[i].visible = false
+			if fx != null:
+				fx.trail_end(u)
+			_wreck_seen.erase(u)
 			continue
 		_place(unit_nodes[i], u.shape_off, u.x, u.y, u.z, Combat.godot_basis(u.right, u.down, u.fwd), true)
+	if Display.lit:
+		_effects_frame()
+		_shot_lights()
+		return
 	for i in combat.shots.size():
 		var s := combat.shots[i]
 		if s.state < 0:
 			shot_nodes[i].visible = false
 			continue
 		_place(shot_nodes[i], s.shape_off, s.x, s.y, s.z, Combat.godot_basis(s.right, s.down, s.fwd))
-		shot_nodes[i].material_override = _glow_material() if Display.lit and \
-			(Combat.BOOMS.has(s.state) or s.state == Combat.S_BOLT) else null
 	_shot_lights()
+
+
+# --- Port (Display.lit): shots, explosions and smoke (Effects) ----------------
+#
+# The game moves and ends the shots as ever, once a game frame. Here they are
+# drawn between where they were and where they are, as the driven vehicle is,
+# trailing smoke; a shot that has just exploded is still drawn to the end of
+# its way, and the fire starts as it gets there.
+
+## Shot i's place as drawn now (Godot space).
+func _shot_at(i: int) -> Vector3:
+	var s := combat.shots[i]
+	var at := Vector3(s.x, -s.y, -s.z) * WorldMap.GODOT_SCALE
+	var was = _shot_prev[i]
+	if not Display.lit or was == null or was.distance_to(at) > 150.0:  # (a record used again)
+		return at
+	return was.lerp(at, clock.blend())
+
+
+func _effects_frame() -> void:
+	if fx == null:
+		fx = Effects.new()
+		add_child(fx)
+	fx.step((clock.frame + clock.blend() * clock.passes) * GameClock.PERIOD, GRADE_EXPOSURE / maxf(env.tonemap_exposure, 0.01))
+	var left := (1.0 - clock.blend()) * GameClock.PERIOD
+	for i in combat.shots.size():
+		var s := combat.shots[i]
+		var n := shot_nodes[i]
+		var seen: Array = _shot_seen[i]
+		if s.state < 0:
+			n.visible = false
+			if seen[0] >= 0:
+				fx.trail_end(s)
+				_shot_seen[i] = [-1, 0, null]
+			continue
+		var at := _shot_at(i)
+		var flying: bool = seen[0] >= 0 and not Combat.BOOMS.has(seen[0])  # when last drawn
+		if Combat.BOOMS.has(s.state):
+			if seen[0] != s.state or s.shape_off < seen[1]:
+				var place := Vector3(s.x, -s.y, -s.z) * WorldMap.GODOT_SCALE
+				var bolt: bool = seen[0] == Combat.S_BOLT
+				var size := Effects.LARGE
+				if s.state != Combat.S_BOOM_BOMB:
+					# A direct hit takes the rocket's and the laser's explosion in
+					# turn (0x184E6): here what hit decides.
+					size = Effects.SMALL if bolt or (not flying and s.state == Combat.S_BOOM_LASER) else Effects.MIDDLE
+				fx.boom(place, size, left if _shot_prev[i] != null else 0.0, _bolt_light(i) if bolt else Color(1.0, 0.62, 0.22))
+			n.visible = _shot_prev[i] != null and seen[2] != null
+			n.position = at
+			if n.visible and flying and seen[0] != Combat.S_BOLT:
+				_shot_trail(s, seen[0], at)
+			if _shot_prev[i] == null:
+				fx.trail_end(s)
+			_shot_seen[i] = [s.state, s.shape_off, seen[2]]
+			continue
+		n.mesh = ModernModels.weapon("bolt_theirs") if s.state == Combat.S_BOLT and i >= Combat.PLAYER_POOL else _combat_mesh(s.shape_off)
+		n.material_override = null
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if s.state == Combat.S_BOLT else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		n.visible = n.mesh != null
+		var b := Combat.godot_basis(s.right, s.down, s.fwd)
+		n.transform = Transform3D(b.scaled(Vector3.ONE * WorldMap.GODOT_SCALE), at)
+		if not flying and s.state in [Combat.S_BOLT, Combat.S_ROCKET, Combat.S_MINI_ROCKET, Combat.S_MISSILE, Combat.S_SHELL]:
+			var ahead := -b.orthonormalized().z
+			fx.muzzle(at, ahead, _bolt_light(i) if s.state == Combat.S_BOLT else Color(1.0, 0.75, 0.4), s.state != Combat.S_BOLT)
+		_shot_trail(s, s.state, at)
+		_shot_seen[i] = [s.state, s.shape_off, n.mesh]
+	for u in combat.units:
+		if not u.active:
+			continue
+		var at := Vector3(u.x, -u.y, -u.z) * WorldMap.GODOT_SCALE
+		if u.state == Combat.S_WRECK:
+			if not _wreck_seen.has(u):
+				_wreck_seen[u] = true
+				fx.boom(at, Effects.MIDDLE)
+			fx.trail(u, at, Effects.BURNING)
+		elif u.state == 24 or u.state == 25:  # cruise missiles
+			fx.trail(u, at, Effects.ROCKET)
+
+
+func _shot_trail(s: Combat.Shot, state: int, at: Vector3) -> void:
+	if state in [Combat.S_ROCKET, Combat.S_MINI_ROCKET, Combat.S_MISSILE, Combat.S_SPENT]:
+		fx.trail(s, at, Effects.ROCKET)
+	elif state == Combat.S_DECOY:
+		fx.trail(s, at, Effects.FLARE)
+
+
+## Our bolts are cyan and the computer's red, as the vehicles' lights are.
+func _bolt_light(i: int) -> Color:
+	return Color(0.25, 0.75, 1.0) if i < Combat.PLAYER_POOL else Color(1.0, 0.22, 0.12)
+
+
+## A wreck of ours: an explosion as it is hit, one more where it bursts.
+func _wreck_fire(w: Wreck, at: Vector3, blast: bool, gone: bool) -> void:
+	if not Display.lit or fx == null or gone:
+		return
+	if not _wreck_seen.has(w):
+		_wreck_seen[w] = false
+		if not blast:
+			fx.boom(at, Effects.MIDDLE)
+	if blast and not _wreck_seen[w]:
+		_wreck_seen[w] = true
+		fx.boom(at, Effects.LARGE)
 
 
 # --- Port (Display.lit): light from explosions and shots ---------------------
@@ -2856,17 +2983,6 @@ func _draw_combat() -> void:
 const SHOT_LIGHTS := 8
 var _lights: Array[OmniLight3D] = []
 var _shot_age := {}  # shot record -> display frames since it appeared
-var _glow_mat: ShaderMaterial
-
-
-func _glow_material() -> ShaderMaterial:
-	if _glow_mat == null:
-		var base := Shapes._lit_material(false, 0) as ShaderMaterial
-		_glow_mat = base.duplicate()
-		# Brighter than white only where the full renderer's glow spreads it.
-		var full := RenderingServer.get_current_rendering_method() == "forward_plus"
-		_glow_mat.set_shader_parameter("glow", 1.8 if full else 1.0)
-	return _glow_mat
 
 
 func _shot_lights() -> void:
@@ -2884,13 +3000,14 @@ func _shot_lights() -> void:
 		return
 	var cam := window_cam if window_rect.visible else camera
 	var want := []  # [distance, position, colour, energy, range]
-	for s in combat.shots:
+	for i in combat.shots.size():
+		var s := combat.shots[i]
 		if s.state < 0:
 			_shot_age.erase(s)
 			continue
 		var age: int = _shot_age.get(s, -1) + 1
 		_shot_age[s] = age
-		var at := Vector3(s.x, -s.y, -s.z) * WorldMap.GODOT_SCALE
+		var at := _shot_at(i)
 		var d := at.distance_to(cam.global_position)
 		if Combat.BOOMS.has(s.state):
 			var b: Array = Combat.BOOMS[s.state]
@@ -2902,7 +3019,9 @@ func _shot_lights() -> void:
 		elif s.state in [Combat.S_ROCKET, Combat.S_MINI_ROCKET, Combat.S_MISSILE]:
 			want.append([d, at, Color(1.0, 0.7, 0.35), 1.6, 5.0])
 		elif s.state == Combat.S_BOLT:
-			want.append([d, at, Color(1.0, 0.35, 0.3), 1.2, 4.0])
+			want.append([d, at, _bolt_light(i), 1.6, 7.0])
+		elif s.state == Combat.S_DECOY:
+			want.append([d, at, Color(1.0, 0.8, 0.5), 2.0, 12.0])
 	want.sort_custom(func(a, b): return a[0] < b[0])
 	# The night's wider exposure (_sun_frame) would make them blinding.
 	var k: float = GRADE_EXPOSURE / maxf(env.tonemap_exposure, 0.01)
@@ -2986,6 +3105,9 @@ func _world_frame(fire: bool, decoy: bool) -> void:
 		slot_prev[k] = Vector2(v.sim.x, v.sim.z) if v.sim != null else null
 	if slot >= 0 and driving:
 		strategy.slot_keep(slot)
+	for i in combat.shots.size():
+		var s := combat.shots[i]
+		_shot_prev[i] = Vector3(s.x, -s.y, -s.z) * WorldMap.GODOT_SCALE if s.state >= 0 and not Combat.BOOMS.has(s.state) else null
 	Game.world_pass(slot if driving else -1, fire, decoy)
 	if Game.ended():  # 0xBD66: straight out of the game
 		leaving = true
@@ -3793,6 +3915,11 @@ func _draw_pods() -> void:
 			continue
 		# 0x1B30C: the lit shape while its counter runs from 20 down.
 		var lit: bool = pod.count >= 0 and pod.count <= 0x14
+		if Display.lit:
+			n.mesh = ModernModels.weapon("teleport_lit" if lit else "teleport")
+			n.transform = Transform3D(Basis(Vector3.UP, pod.heading * Views.UNIT).scaled(Vector3.ONE * WorldMap.GODOT_SCALE),
+				Vector3(pod.x, -pod.y, -pod.z) * WorldMap.GODOT_SCALE)
+			continue
 		var id: int = _shape_at.get(Strategy.POD_SHAPE_LIT if lit else Strategy.POD_SHAPE, map.shape_for_type(Strategy.POD_TYPE))
 		if id < 0:
 			n.visible = false
@@ -3873,6 +4000,9 @@ func _draw_slots(t: float) -> void:
 			var a := v.wreck.axes()
 			n.transform = Transform3D(Combat.godot_basis(a[0], a[1], a[2]).scaled(Vector3.ONE * WorldMap.GODOT_SCALE),
 				Vector3(v.wreck.x, -v.wreck.y, -v.wreck.z) * WorldMap.GODOT_SCALE)
+			_wreck_fire(v.wreck, n.position, v.wreck.state == Wreck.BLAST, v.wreck.state == Wreck.GONE)
+			if Display.lit and v.wreck.state == Wreck.BLAST:
+				n.visible = false
 			continue
 		if slot_shown[k] != v.design:
 			n.mesh = Shapes.build_mesh(shapes[sim.shape], _world_pal())

@@ -213,6 +213,7 @@ class Puff:
 	var word := 0  # +$00: the colour word it is drawn with
 var puffs: Array[Puff] = []
 var _puff_next := 0  # 0x1F1A8
+var new_smoke: Array = []  # port: [place, size] of the wrecks' and damaged units' new puffs, for Effects
 var _repair_odd := false  # 0x179FE bit 0
 var _repair_next := 0  # 0x179F8 / 0x179FC: the next entry of the cell list
 var shots: Array[Shot] = []
@@ -1627,6 +1628,8 @@ func add_puff(x: int, y: int, z: int, size: int, table: int) -> void:
 	pf.table = table
 	pf.word = 0xFFFF  # st.b (a0): live until the pass reads its first word
 	_puff_next = (_puff_next + 1) % PUFFS
+	if table != TRAIL_ROCKET and table != TRAIL_MISSILE and new_smoke.size() < PUFFS:
+		new_smoke.append([pf.at, size])
 
 
 ## 0x1D212, every world pass after the computer records: each live puff takes

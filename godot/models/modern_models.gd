@@ -26,11 +26,38 @@ const BY_SHAPE := {
 	225160: "res://models/enemy_cruise.gd",  # shape 43: the cruise missile
 	235824: "res://models/lift.gd",  # shape 72: a lift's platform (its shaft and frame: World viewer)
 }
+## The weapons, stores and pods (models/weapons.gd), by name.
+const WEAPONS := {
+	218352: "bolt_ours",  # shape 30: laser and flak (the computer's: "bolt_theirs", World viewer)
+	218812: "shell",  # shape 33
+	219266: "bomb",  # shape 34
+	220024: "slow_bomb",  # shape 35
+	224450: "rocket",  # shape 42: mini missiles too
+	216338: "missile",  # shape 27
+	223628: "mini_rocket",  # shape 40
+	218674: "decoy",  # shape 32
+	222096: "fuel_tank",  # shape 37
+	227242: "teleport",  # shape 45 (working: "teleport_lit", World viewer)
+	222404: "fuel_pod",  # shape 38
+	217304: "laser",  # shape 29: the gun, in the stores
+	223260: "night_sight",  # shape 39
+	220796: "cloaker",  # shape 36
+	228270: "recycle_pod",  # shape 46
+	226122: "materials",  # shape 44
+}
 static var _made := {}
+
+
+static func weapon(name: String) -> Mesh:
+	if not _made.has(name):
+		_made[name] = load("res://models/weapons.gd").build(name)
+	return _made[name]
 
 
 ## The stand-in for a shape at `addr`, or null when it has none.
 static func mesh_for(addr: int) -> Mesh:
+	if WEAPONS.has(addr):
+		return weapon(WEAPONS[addr])
 	if not BY_SHAPE.has(addr):
 		return null
 	if not _made.has(addr):

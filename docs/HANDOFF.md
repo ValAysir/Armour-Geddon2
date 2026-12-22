@@ -102,6 +102,7 @@ Godot 4.3 (standard build). From the `godot` folder:
     xvfb-run -a godot --rendering-driver opengl3 -s scripts/shot_sites.gd     # the modern look's buildings: a base, an enemy complex by day and night, captured, damaged; every structure drawn once in its side's colours; triangles a frame
     xvfb-run -a godot --rendering-driver opengl3 -s scripts/shot_exthud.gd [-- off]     # port: the HUD over the external view 1 (external_hud.gd, World viewer._external_hud_frame): radar, picking, lock, payload, arrow, bomb mark, and the aiming cross (_aim_place) against shots really fired
     xvfb-run -a godot --rendering-driver opengl3 -s scripts/shot_lead.gd         # port: the lead mark (Combat.lead) in the cockpit and the external view 1 against shots really fired at crossing targets; run it after changing a shot's flight
+    xvfb-run -a godot --rendering-driver opengl3 -s scripts/shot_weapons.gd [-- part]  # port: the modern look's weapons, trails and explosions (part: bomb night tank fighter enemy wreck pods battle; one part alone is drawn at full size)
     xvfb-run -a godot --rendering-driver opengl3 -s scripts/shot_terrain.gd [-- air | near]     # the modern look's terrain: a sculpted hill from the ground (morning, evening) or the air, the floor's relief; near: the rock close up
 
 Screenshots go to Godot's `user://selftest/` folder; each script prints its checks.
@@ -170,6 +171,16 @@ map.draw_shape: F10's low detail draws them all in the plain form. The side is B
 0-15 ours, 16-39 the computer's; classes 44, 47 and 52 are emplacements that never wake, coloured as the
 enemy's because the original draws them the same; the rest is nobody's. The emplacements (146, 201) have a
 closed cupola where the original draws a gun, since the live turret (202) appears over it.
+
+## The weapons and explosions (22 December 2026)
+
+ModernModels.WEAPONS maps the weapons', stores' and pods' shapes to names in models/weapons.gd; their glows are a
+second surface (shaders/halo.gdshader; none in the screens' windows). World viewer._effects_frame draws the shots
+between game frames (_shot_at, the weapon camera too) and tells Effects (scripts/effects.gd) what blew up, where and
+how big; an explosion waits for its shot to be drawn arriving. Effects is one MultiMesh used in turn: a particle is
+written once and the shader moves it by its age, on the game clock, so it stops with P. To change a blast, edit
+Effects.boom. The original look still draws the game's explosion shapes and smoke discs. The computer's units
+themselves are still drawn only once a game frame (10 a second).
 
 ## Things known to be approximate or open
 
