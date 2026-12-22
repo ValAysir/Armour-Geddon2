@@ -1,0 +1,9 @@
+# The original game (copyright): bring your own copy
+original/
+# Made from the rest
+build/
+godot/.godot/
+# Local only
+backup/
+.superpowers/
+__pycache__/

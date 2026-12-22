@@ -1,0 +1,128 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[animation]
+
+compatibility/default_parent_skeleton_in_mesh_instance_3d=true
+
+[application]
+
+config/name="Armour-Geddon II Remake"
+run/main_scene="res://intro.tscn"
+config/features=PackedStringArray("4.7")
+
+[autoload]
+
+DisplayKeys="*res://scripts/display.gd"
+
+[display]
+
+window/size/viewport_width=320
+window/size/viewport_height=200
+window/size/window_width_override=1280
+window/size/window_height_override=800
+window/stretch/mode="canvas_items"
+
+[rendering]
+
+textures/canvas_textures/default_texture_filter=0
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+
+[shader_globals]
+
+fog_on={
+"type": "float",
+"value": 0.0
+}
+fog_start={
+"type": "float",
+"value": 0.0
+}
+fog_end={
+"type": "float",
+"value": 1.0
+}
+horizon_slope={
+"type": "float",
+"value": 0.0
+}
+fog_sky={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+fog_ground={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+pixel_scale={
+"type": "float",
+"value": 1.0
+}
+cloud_tex={
+"type": "sampler2D",
+"value": ""
+}
+cloud_deck={
+"type": "vec4",
+"value": Vector4(3125, 12500, 0, 0)
+}
+cloud_cover={
+"type": "float",
+"value": 0.52
+}
+haze_on={
+"type": "float",
+"value": 0.0
+}
+sky_sun={
+"type": "vec4",
+"value": Vector4(0, 1, 0, 1)
+}
+view_camera={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+lift_mouth_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+lift_mouth_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+lift_mouth_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+lift_mouth_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+lift_mouth_4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+lift_mouth_5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+lift_mouth_6={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+lift_mouth_7={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+lift_mouth_8={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
