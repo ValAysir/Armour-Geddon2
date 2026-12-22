@@ -52,6 +52,7 @@ const RANGE_TEXT := [".5", " 1", " 2", " 4", " 8", "16"]  # 0x124F6
 const RADAR_REACH := 0x400000  # 0x1DA74..0x1DAA6
 ## Dot colours by record group (0x1DC80: plot routines setting planes 0-3).
 const DOT_OURS := 15  # player vehicles 0x10FFCE
+const DOT_PARTNER := 1  # port, two players: the other player's vehicle
 const DOT_ENEMY := 9  # computer vehicles 0x110532
 const DOT_OUR_SHOT := 2  # 0x110E2E
 const DOT_46 := 5  # records 46-50 (0x112922)

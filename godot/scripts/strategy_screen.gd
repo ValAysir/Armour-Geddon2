@@ -308,12 +308,17 @@ func _process(delta: float) -> void:
 	_acc -= n / 50.0
 	if n == 10:
 		_acc = 0.0
+	Net.busy = wp_drag >= 0 or nav_held >= 0
+	if Net.paused:
+		n = 0
 	for i in n:
 		_blank += 1
 		yaw = (yaw + 16) & 0x7FF
 		_hold_tick()
 		strategy.vblank()
-		for k in (8 if fast else 1):
+		# Port, two players: while somebody drives, the world keeps the 3D view's
+		# pace, a pass every five vertical blanks.
+		for k in ((1 if _blank % 5 == 0 or Net.guest() else 0) if Net.slow() else (8 if fast and not Net.linked() else 1)):
 			Game.world_pass()  # 0x1CF50: the vehicles, the computer's forces, the shots, the strategy
 		if Game.ended():  # 0xBD66: straight out of the game
 			get_tree().change_scene_to_file("res://game_over.tscn")
@@ -536,6 +541,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		if pad_used and event is InputEventMouseMotion and not _pad_synth:
 			pad_used = false  # the real mouse took over
 			_pad_overlay.queue_redraw()
+	if net_panel.visible:  # port: it has the clicks and the keys
+		if event is InputEventMouse:
+			net_panel.pointer = Vector2(mouse)
+			if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+				net_panel.click(Vector2(mouse))
+		elif event is InputEventKey and event.pressed:
+			net_panel.key(event)
+		return
 	if _map_drag(event):
 		return
 	if event is InputEventMouseMotion and mode == HANGAR:
@@ -555,10 +568,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			_click()
 		else:
 			held = Callable()
+			if nav_held >= 0:
+				_route_sent()
 			nav_held = -1
 			nav_speed = 0
 			if wp_drag >= 0 and not wp_float:
 				_wp_release()
+				if not wp_float:
+					_route_sent()
 			if drag != null:
 				_drop()
 			if hg_drag != 0:
@@ -576,6 +593,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				quick_load_key()
 			return
 		match event.keycode:
+			KEY_P:  # port, two players: the partner's pause can be ended here too
+				if Net.linked():
+					Net.toggle_pause()
+			KEY_S, KEY_L when Net.guest():
+				Net._say("ONLY THE HOST CAN SAVE AND LOAD")
 			KEY_S, KEY_L:
 				save_mode = 1 if event.keycode == KEY_S else 2
 				_save_open()
@@ -586,13 +608,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				var k: int = event.keycode - KEY_F1
 				var v: Strategy.VehicleSlot = strategy.slots[k]
 				if Game.started and v.design >= 0 and v.deployed:
-					Game.launch_slot = k
-					get_tree().change_scene_to_file("res://world_viewer.tscn")
+					_enter(k)
 			KEY_TAB:  # back into the vehicle we left in the 3D view
 				var k := Game.last_slot
 				if Game.started and k >= 0 and strategy.slots[k].design >= 0 and strategy.slots[k].deployed:
-					Game.launch_slot = k
-					get_tree().change_scene_to_file("res://world_viewer.tscn")
+					_enter(k)
 			KEY_H:
 				show_info = not show_info
 			KEY_QUOTELEFT:  # 0x206BC (OPS and TACT, in a game): the tower watch (0x136EC)
@@ -645,7 +665,34 @@ var _pad_r2 := false
 const PAD_SCREENS := [HUB, RESOURCE, MISSIONS, RESEARCH, HANGAR, OPS]  # L2 / R2 in turn
 
 
+var net_panel := NetPanel.new()  # port: 2 PLAYERS (Net)
+
+
+## Port, two players: into the vehicle of slot `k`, unless the partner has it.
+func _enter(k: int) -> void:
+	if Net.taken(k):
+		Net._say("THE OTHER PLAYER HAS THAT VEHICLE")
+		return
+	Game.launch_slot = k
+	get_tree().change_scene_to_file("res://world_viewer.tscn")
+
+
+## The selected slot's route as it now is, to the host.
+func _route_sent() -> void:
+	if Net.guest() and nav_slot >= 0:
+		Net.act("route", [nav_slot, _route().duplicate(true)])
+
+
+func _two_players() -> void:
+	net_panel.start_game = func() -> void:
+		Game.started = true
+		_ops_open(PAGE_MAP)
+	net_panel.pointer = Vector2(mouse)
+	net_panel.open()
+
+
 func _pad_ready() -> void:
+	add_child(net_panel)
 	_pad_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pad_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pad_overlay.draw.connect(_pad_draw)
@@ -658,7 +705,7 @@ func _radial_open() -> bool:
 
 
 func _pad_screens_free() -> bool:
-	return Game.started and save_mode == 0 and not ops_ask and hg_drag == 0 and drag == null and wp_drag < 0
+	return Game.started and save_mode == 0 and not net_panel.visible and not ops_ask and hg_drag == 0 and drag == null and wp_drag < 0
 
 
 ## R1 opens the vehicle menu (as in the 3D view), L1 the quick save and
@@ -713,7 +760,9 @@ var _quick_ask_until := 0  # Time.get_ticks_msec(): a second Ctrl+L before this 
 
 
 func quick_save() -> void:
-	if not Game.started or Game.ended():
+	if Net.guest():
+		Net._say("ONLY THE HOST CAN SAVE")
+	elif not Game.started or Game.ended():
 		strategy.say("NO GAME TO SAVE")
 	elif Game.quick_save(-1):
 		strategy.say("QUICK SAVED")
@@ -723,6 +772,9 @@ func quick_save() -> void:
 
 ## Ctrl+L: the first asks, a second within Game.QUICK_CONFIRM_MS loads.
 func quick_load_key() -> void:
+	if Net.guest():
+		Net._say("ONLY THE HOST CAN LOAD")
+		return
 	if not Game.quick_exists():
 		strategy.say("NO QUICK SAVE")
 		return
@@ -736,6 +788,9 @@ func quick_load_key() -> void:
 
 ## Into the vehicle that was being driven, else the operations screen.
 func _quick_load_now() -> void:
+	if Net.guest():
+		Net._say("ONLY THE HOST CAN LOAD")
+		return
 	var k := Game.quick_load()
 	if k == -2:
 		strategy.say("THE QUICK SAVE CANNOT BE READ")
@@ -757,8 +812,7 @@ func _quick_load_now() -> void:
 func _radial_do(k: int) -> void:
 	var v: Strategy.VehicleSlot = strategy.slots[k]
 	if v.design >= 0 and v.deployed:
-		Game.launch_slot = k
-		get_tree().change_scene_to_file("res://world_viewer.tscn")
+		_enter(k)
 		return
 	popup = null
 	hg_slot = k
@@ -908,6 +962,11 @@ func _pad_button(e: InputEventJoypadButton) -> void:
 		return
 	if not e.pressed:
 		return
+	if net_panel.visible:  # port: B or Start leaves it; the D-pad moves the pointer
+		if b == JOY_BUTTON_B or b == JOY_BUTTON_START:
+			net_panel.close()
+		if not b in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]:
+			return
 	match b:
 		JOY_BUTTON_START:  # the operations screen
 			if Game.started and save_mode == 0:
@@ -1099,13 +1158,13 @@ func _drop() -> void:
 		popup = m
 		return
 	if drag_far:
-		strategy.unlink_mine(m)
+		Net.act("unlink_mine", [m.index])
 		return
 	var f = _site_at(strategy.factories)
 	if f == null:
-		strategy.unlink_mine(m)
+		Net.act("unlink_mine", [m.index])
 		return
-	strategy.link_mine(m, f)
+	Net.act("link_mine", [m.index, f.index])
 
 
 # --- Manufacture screen (MANU9c, 0x1EA0) --------------------------------------
@@ -1173,19 +1232,19 @@ func _manufacture_click() -> void:
 	elif MF_NEXT.has_point(mouse):
 		_hold(MF_NEXT, func(): item = mini(item + 1, Strategy.ITEM_COUNT - 1), 10)  # 0x2132
 	elif MF_RECYCLE.has_point(mouse):
-		_hold(MF_RECYCLE, func(): strategy.recycle(item), 12)  # 0x10F2A
+		_hold(MF_RECYCLE, func(): Net.act("recycle", [item]), 12)  # 0x10F2A
 	else:
 		for k in 3:
 			if MF_SLOTS[k].has_point(mouse):  # 0x2184
-				strategy.set_order(f, k, item, 1)
+				Net.act("set_order", [f.index, k, item, 1])
 			elif MF_MORE[k].has_point(mouse):  # 0x2000: only with an item, at most 99
 				_hold(MF_MORE[k], func():
 					if f.queue[k][0] >= 0 and f.queue[k][1] < 99:
-						f.queue[k][1] += 1, 10)
+						Net.act("order_step", [f.index, k, 1]), 10)
 			elif MF_LESS[k].has_point(mouse):  # 0x207A
 				_hold(MF_LESS[k], func():
 					if f.queue[k][1] > 0:
-						f.queue[k][1] -= 1, 10)
+						Net.act("order_step", [f.index, k, -1]), 10)
 
 
 # --- R&D screen (R&D6, 0x10BF4) -----------------------------------------------
@@ -1258,11 +1317,11 @@ func _research_click() -> void:
 	elif RD_MORE.has_point(mouse):  # 0x10E12: at most 30 on one item
 		_hold(RD_MORE, func():
 			if s.items[item].scientists < 30:
-				s.assign_scientists(item, 1), 6, 1)
+				Net.act("scientists", [item, 1]), 6, 1)
 	elif RD_LESS.has_point(mouse):  # 0x10E98
-		_hold(RD_LESS, func(): s.assign_scientists(item, -1), 6, 1)
+		_hold(RD_LESS, func(): Net.act("scientists", [item, -1]), 6, 1)
 	elif RD_RECYCLE.has_point(mouse):
-		_hold(RD_RECYCLE, func(): s.recycle(item), 12)
+		_hold(RD_RECYCLE, func(): Net.act("recycle", [item]), 12)
 
 
 ## Buttons that repeat while held: the action now, again after `first`
@@ -1582,7 +1641,7 @@ func _wire_line(a: Vector2, b: Vector2, win: Rect2i) -> void:
 ## icon each from the hangar's icon bank: 25 ("NA") for an empty slot, 26 for
 ## a vehicle out of action (record state 14 or more; 27 for state 0x1E, which
 ## only a teleport under way has), else the vehicle's own item icon; the slot
-## on show gets the lit one (+30) and the slot being driven (0xFCFA) the
+## on show gets the lit one (+30) and the partner's (0xFCFC) the
 ## overlay 0x207C42 (icon 28) on top. Not on the start menu (0xCCE2).
 func _slot_buttons() -> void:
 	if not Game.started:
@@ -1599,7 +1658,9 @@ func _slot_buttons() -> void:
 		var x := exe.s16(SLOT_BUTTONS + k * 8)
 		var y := exe.s16(SLOT_BUTTONS + k * 8 + 2)
 		_icon(x, y, icon)
-		if k == Game.last_slot:
+		# 0x1B790: the overlay is on the partner's vehicle (0xFCFC); without one
+		# the port has always shown it on the vehicle just left.
+		if k == (Net.partner_slot if Net.linked() else Game.last_slot):
 			_icon(x, y, 28)
 
 
@@ -1633,7 +1694,7 @@ func _hangar_press() -> void:
 		var it := _hangar_item()
 		if v == null or v.deployed or it < 0:
 			return
-		var n := s.take_pack(it)
+		var n: int = Net.act("take_pack", [it])
 		if n > 0:
 			hg_drag = 1
 			hg_item = it
@@ -1670,19 +1731,19 @@ func _hangar_drop() -> void:
 			if HG_BOX.has_point(mouse):
 				if v.design < 0:
 					if hg_item < 9:
-						s.place_vehicle(v, hg_item)
+						Net.act("place_vehicle", [hg_slot, hg_item])
 						hg_list = 0
 						placed = true
 				else:
-					placed = s.place_weapon(v, hg_item, hg_count, mouse - Vector2i(8, 8)) >= 0
+					placed = Net.act("place_weapon", [hg_slot, hg_item, hg_count, mouse - Vector2i(8, 8)]) >= 0
 			if not placed:
-				s.items[hg_item].stock += hg_count  # 0x11B9C
+				Net.act("put_pack", [hg_item, hg_count])  # 0x11B9C
 		2:
 			if HG_STORES.has_point(mouse):
-				s.remove_weapon(v, hg_point)
+				Net.act("remove_weapon", [hg_slot, hg_point])
 		3:
 			if HG_STORES.has_point(mouse):
-				s.remove_vehicle(v)
+				Net.act("remove_vehicle", [hg_slot])
 				hg_list = 0
 	hg_drag = 0
 	hg_item = -1
@@ -1694,11 +1755,10 @@ func _lift(base: int) -> void:
 	var v := _slot()
 	if v == null or v.design < 0:
 		return
-	if not v.deployed and not strategy.launch(v, base):
+	if not v.deployed and not Net.act("launch", [hg_slot, base]):
 		strategy.say("LIFT NOT AVAILABLE")
 		return
-	Game.launch_slot = hg_slot
-	get_tree().change_scene_to_file("res://world_viewer.tscn")
+	_enter(hg_slot)
 
 
 # --- OPS screen (0xC0E2) ------------------------------------------------------
@@ -1771,7 +1831,7 @@ func _ops_config() -> void:
 	_control_icon()
 	for k in 2:
 		var a := OPS_PLAYERS + 8 * k
-		var c := 3 if k == 0 else 0
+		var c := 3 if k == (1 if Net.state != Net.OFF else 0) else 0  # 0x1364
 		var r := Rect2i(exe.s16(a), exe.s16(a + 2), exe.s16(a + 4) - exe.s16(a), exe.s16(a + 6) - exe.s16(a + 2))
 		for x in range(r.position.x, r.end.x + 1):
 			_plot(x, r.position.y, c)
@@ -1847,6 +1907,9 @@ func _ops_click() -> void:
 		return
 	if save_mode != 0:
 		return
+	if Game.started and ops_page == PAGE_CONFIG and _rects(OPS_PLAYERS)[1].has_point(mouse):
+		_two_players()  # port: a game under way can be hosted too
+		return
 	if Game.started:
 		var sl := _rects(OPS_SLOTS)
 		for k in sl.size():
@@ -1895,6 +1958,8 @@ func _ops_action(k: int, at: Vector2i) -> void:
 		10: ops_view = (ops_view + 1) % 3  # 0xCB16
 		14:  # 0xE760: the controller icon: the next control mode (0x20934)
 			_WV.control = (_WV.control + 1) % 4
+		13 when Net.guest():
+			Net._say("ONLY THE HOST CAN SAVE AND LOAD")
 		13:  # 0x232D6: the save disk
 			save_mode = 1 if Game.started else 2
 			_save_open()
@@ -1920,7 +1985,7 @@ func _ops_action(k: int, at: Vector2i) -> void:
 			Game.started = true
 			_ops_open(PAGE_MAP)
 		25:
-			s.say("SERIAL LINK NOT AVAILABLE")  # 0xFA36: two players over the serial link
+			_two_players()  # 0xFA36: the serial link; port: a network (Net)
 		_:
 			pass
 
@@ -2321,6 +2386,7 @@ func _nav_click() -> bool:
 	if wp_float:  # 0x4566: the click that ends the new point's ride
 		wp_float = false
 		wp_frames = 10
+		_route_sent()
 		return true
 	for k in 6:
 		if NAV_SLOTS[k].has_point(mouse):  # 0x4832
@@ -2334,6 +2400,7 @@ func _nav_click() -> bool:
 		if NAV_ARROWS[k].has_point(mouse):
 			nav_held = 1 << k
 			_nav_nudge()
+			_route_sent()
 			return true
 	if NAV_NEXT.has_point(mouse):
 		_hold(NAV_NEXT, _nav_next, 10, 6)
@@ -2404,6 +2471,8 @@ func _nav_tick() -> void:
 				hit = true
 		if hit:
 			_nav_nudge()
+			if nav_speed % 25 == 0:
+				_route_sent()
 		else:
 			nav_held = -1
 			nav_speed = 0
@@ -2477,6 +2546,8 @@ func _routes() -> void:
 		var icon := exe.u8(0xE0D2 + Strategy.state_of(v.design) * 2)
 		var c := 0 if k == nav_slot and blink else 1
 		_icon5(((xh * 3) >> 3) + 16, ((zh * 3) >> 3) + 3, VEHICLE_ICONS + icon, c)
+		if Net.taken(k):  # port, two players: a bar under the partner's
+			_fill(((xh * 3) >> 3) + 15, ((zh * 3) >> 3) + 9, 6, 0, 4)
 	# Port only: the game's map shows only the six vehicles (0x4964); the pods
 	# are listed on the cockpit's teleport panel (0x61EE). Here teleport pods
 	# show as a small cross and fuel pods as a small square, placed the way

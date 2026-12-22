@@ -13,7 +13,7 @@ extends Control
 ## nearer it is, and the one nearest the centre (within FACING degrees) gets
 ## brackets.
 
-enum Kind { ENEMY, ENEMY_SITE, BASE, FUEL, TELEPORT }
+enum Kind { ENEMY, ENEMY_SITE, BASE, FUEL, TELEPORT, PARTNER }
 
 const WIDTH := 150  # clear of the cockpit's speed figure at x 240
 const HEIGHT := 9
@@ -27,6 +27,7 @@ const COLOURS := {
 	Kind.BASE: Color8(80, 255, 80),
 	Kind.FUEL: Color8(80, 210, 255),
 	Kind.TELEPORT: Color8(200, 120, 255),
+	Kind.PARTNER: Color8(255, 255, 255),  # two players: the other one's vehicle
 }
 
 var bearing := 0.0  # degrees, the camera's
@@ -97,7 +98,7 @@ func _draw() -> void:
 		var s := 3 if m[1] > 0.5 else 2
 		var xi := floori(x)
 		var r := Rect2(xi - s / 2, (HEIGHT - s) / 2, s, s)
-		if m[2] == Kind.ENEMY:
+		if m[2] == Kind.ENEMY or m[2] == Kind.PARTNER:
 			# A small diamond for a unit.
 			draw_rect(Rect2(xi, 2, 1, 5), c)
 			draw_rect(Rect2(xi - 1, 3, 3, 3), c)

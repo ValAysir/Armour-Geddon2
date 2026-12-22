@@ -356,6 +356,9 @@ func slot_wrecks(driven: int) -> void:
 		var v: Strategy.VehicleSlot = strategy.slots[k]
 		if k == driven or v.design < 0 or not v.deployed:
 			continue
+		if k == Net.partner_slot and v.wreck == null and players[k].bumped and not players[k].destroyed \
+				and players[k].collided == "" and not players[k].trapped and v.lost_by == "":
+			continue  # port, two players: its driver's machine stops it
 		if v.wreck == null:
 			if v.sim == null or v.dead_in_lift:
 				continue
@@ -569,6 +572,7 @@ func tick(fire_held: bool, decoy: bool) -> void:
 		player.burst = -1
 	if decoy and player.active and not player.destroyed:
 		_launch_decoy()
+	Net.guest_fire()  # port, two players: the partner's buttons (0x1D0D4)
 	# The rest of the update pass (0x1542C).
 	_triggers()
 	_bumps()
@@ -577,6 +581,69 @@ func tick(fire_held: bool, decoy: bool) -> void:
 	if auto_lock and player.active:
 		_auto_lock()
 	_missile_outcomes()
+
+
+## Port, two players: the partner's fire and flare on the host, as our own
+## (0x1D0D4..0x1D120 does the same with the second player's words).
+func fire_for(k: int, fire_held: bool, decoy: bool, locked: bool) -> void:
+	var was := player
+	var was_lock := lock_flag
+	var was_fired = fired_at
+	player = players[k]
+	lock_flag = locked
+	fired_at = null
+	if player.active and not player.destroyed:
+		var fire := _fire_input(fire_held)
+		player.burst -= 1
+		if player.burst >= 0 or fire:
+			_player_fire()
+		else:
+			player.burst = -1
+		if decoy:
+			_launch_decoy()
+	else:
+		player.burst = -1
+	if fired_at != null:
+		Net.to_guest("fired")
+	player = was
+	lock_flag = was_lock
+	fired_at = was_fired
+
+
+## The same for its mini missiles, which leave by themselves.
+func mini_for(k: int, hardpoint: int, target: Body) -> void:
+	var b := players[k]
+	if hardpoint >= b.slots.size() or not b.active or b.destroyed or not target.active:
+		return
+	var was := player
+	var was_wait := mini_reload
+	player = b
+	mini_reload = Net._guest_mini
+	launch_mini(b.slots[hardpoint], target)
+	Net._guest_mini = mini_reload
+	player = was
+	mini_reload = was_wait
+
+
+## Slot k's payload rounds from its record's weapons.
+func sync_load(k: int) -> void:
+	var v: Strategy.VehicleSlot = strategy.slots[k]
+	if players[k].design != v.design:
+		return
+	for e in v.load:
+		e[1] = 0
+	for w in players[k].slots:
+		if w[4] >= 0 and w[4] < v.load.size():
+			v.load[w[4]][1] = w[2]
+
+
+## The shots of the vehicle that fires: 0-19, or with two players ten each
+## (0x1AA42, 0x1AB76: the host's 0-9, the guest's 10-19).
+func _our_shot(zero_free: bool) -> Shot:
+	if not Net.hosting():
+		return _free(0, PLAYER_POOL, zero_free)
+	var k := players.find(player)
+	return _free(10 if k >= 0 and k == Net.partner_slot else 0, 10, zero_free)
 
 
 ## Port: a message when one of our missiles is spent. One that hit its target
@@ -589,13 +656,14 @@ func _missile_outcomes() -> void:
 			continue
 		var m: Array = _missiles[s]
 		_missiles.erase(s)
+		var tell := _port_message if m.size() < 3 or not m[2] else func(text): Net.to_guest("note", [text])
 		var t = m[0]
 		var standing: bool = t != null and _alive(t) and not (t is Body and t.state == S_WRECK)
 		if m[1]:
 			if standing:
-				_port_message("TARGET HIT")
+				tell.call("TARGET HIT")
 		elif t == null or standing:
-			_port_message("MISSILE MISSED")
+			tell.call("MISSILE MISSED")
 
 
 var on_note := Callable()  # port: (text) for the cockpit's HUD message
@@ -604,6 +672,11 @@ var on_note := Callable()  # port: (text) for the cockpit's HUD message
 func _port_message(text: String) -> void:
 	if KILL_MESSAGES and on_note.is_valid():
 		on_note.call(text)
+
+
+## Port, two players: the record the partner drives, on the host (or null).
+func _partner() -> Body:
+	return players[Net.partner_slot] if Net.hosting() and Net.partner_slot >= 0 else null
 
 
 ## Lets the strategy layer's messages reach the display.
@@ -645,10 +718,11 @@ func _player_fire() -> void:
 		return
 	var slot: Array = player.slots[player.sel]
 	if slot[2] <= 0:
-		if on_speech.is_valid():
+		if Net.event("speech", [-8]) and on_speech.is_valid():
 			on_speech.call(-8)  # 0x1AAEA: nothing left to fire
 		return
-	var s := _free(0, PLAYER_POOL, true)
+	# Teleport pods and fuel pods are not in the split (0x1AB7E, 0x1AB86).
+	var s := _free(0, PLAYER_POOL, true) if slot[1] == W.TELEPORT or slot[1] == W.FUEL_POD else _our_shot(true)
 	if s == null:
 		return
 	var sub: int = slot[3]
@@ -847,7 +921,7 @@ func _launch(s: Shot, slot: Array, speed_w: int, life_w: int, dmg_w: int, reload
 		W.MISSILE:  # 0x1AEA4
 			s.target = player.lock
 			fired_at = player.lock  # port: the targeting display keeps it picked
-			_missiles[s] = [s.target, false]  # port: its outcome is reported
+			_missiles[s] = [s.target, false, player == _partner()]  # port: its outcome is reported
 			slot[2] -= 1
 			s.top = speed_w
 			s.life = life_w
@@ -880,7 +954,7 @@ func _launch(s: Shot, slot: Array, speed_w: int, life_w: int, dmg_w: int, reload
 			# damage 2 to whatever it falls into, tumbling (state 49).
 			slot[2] = 0
 			player.reload = reload_w
-			if on_jettison.is_valid():
+			if Net.event("jettison", [slot[4]]) and on_jettison.is_valid():
 				on_jettison.call(slot[4])
 			s.dmg = 2
 			_muzzle(s)
@@ -916,7 +990,7 @@ func launch_mini(slot: Array, target) -> bool:
 	if mini_reload >= 0 or slot[2] <= 0:
 		return false
 	mini_reload = 0
-	var s := _free(0, PLAYER_POOL, true)
+	var s := _our_shot(true)
 	if s == null:
 		return false
 	mini_reload = 50
@@ -939,7 +1013,7 @@ func launch_mini(slot: Array, target) -> bool:
 func _launch_decoy() -> void:
 	if player.decoys <= 0:
 		return
-	var s := _free(0, PLAYER_POOL, false)
+	var s := _our_shot(false)
 	if s == null:
 		return
 	player.decoys -= 1
@@ -1420,6 +1494,8 @@ func _hurt_player(p: Body, d2: int) -> void:
 	p.shields = 0
 	if p == player:
 		judder = JUDDER_FRAMES  # 0x19B0C: the screen shakes sideways (0x21A18)
+	elif p == _partner():
+		Net.to_guest("judder")
 
 
 ## 0x19AC6: a random word picks one of 16 (& 0x3C, the table at 0x19B1A);
@@ -1658,6 +1734,7 @@ func _hurt_unit(u: Body, dmg: int) -> void:
 	if u.hp < 0:
 		if by != null and u.state != S_WRECK:
 			_port_message("%s DESTROYED" % _unit_name(u))
+			Net.to_guest("note", ["%s DESTROYED" % _unit_name(u)])
 		_destroy_unit(u)
 
 
@@ -1769,7 +1846,7 @@ func _triggers_for(p: Body) -> void:
 		elif st.cls == 3 and strategy != null:
 			if p.state == 3:  # 0x18842: a transport at our launch pad
 				var e: Array = p.slots[p.sel] if p.sel >= 0 and p.sel < p.slots.size() else []
-				if strategy.unload_materials(e, p == player and p.active):
+				if strategy.unload_materials(e, (p == player or p == _partner()) and p.active):
 					st.timer = 0
 		elif st.cls == 55:
 			if p.y >= -0x280 and not p.trapped:  # 0x187E4: a booby trap

@@ -21,6 +21,7 @@ config/features=PackedStringArray("4.7")
 [autoload]
 
 DisplayKeys="*res://scripts/display.gd"
+NetNode="*res://scripts/net.gd"
 
 [display]
 

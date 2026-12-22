@@ -61,6 +61,8 @@ static func message(ch: int, addr: int, frames: int, patch := {}) -> void:
 
 
 static func message_bytes(ch: int, b: PackedByteArray, frames: int) -> void:
+	if not Net.event("msg", [ch, b, frames]):
+		return  # port, two players: it was for the partner
 	if on_message.is_valid():
 		on_message.call(ch, b, frames)
 ## Difficulty words 0xE74C..0xE752 (launch, fire, charge rates, damage level),
@@ -103,7 +105,13 @@ static func _new_combat() -> void:
 ## them, the directors, units, shots, fire button, triggers and hits (Combat),
 ## the strategy part, and the wrecks of the vehicles nobody drives. The
 ## caller counts the clock (Strategy.vblank).
+## Port, two players (Net): the guest takes the host's pass instead of
+## running one; the host puts the partner's vehicle in before it.
 static func world_pass(driven := -1, fire := false, decoy := false) -> void:
+	if Net.guest():
+		Net.guest_pass(driven, fire, decoy)
+		return
+	Net.before_pass()
 	if driven < 0 and combat.players.has(combat.player):
 		combat.release()
 	strategy.slot_pass(shapes, driven)
@@ -113,6 +121,7 @@ static func world_pass(driven := -1, fire := false, decoy := false) -> void:
 	strategy.world_pass()
 	combat.slot_wrecks(driven)
 	combat.puff_pass()  # 0x1D070 -> 0x1D212, after the records
+	Net.after_pass()
 
 
 ## A rocket has reached 100 %: the game is over (0x4450 handed to the
@@ -139,6 +148,8 @@ static func quick_save(driving: int) -> bool:
 	if strategy == null or not started or ended():
 		return false
 	DirAccess.make_dir_recursive_absolute(Strategy.SAVE_DIR)
+	if Net.partner_slot >= 0:
+		combat.sync_load(Net.partner_slot)
 	var d := strategy.save_state()
 	d["driving"] = driving
 	var f := FileAccess.open(QUICK_FILE, FileAccess.WRITE)
@@ -180,11 +191,13 @@ static func load_game(d: Dictionary) -> bool:
 	_new_combat()
 	if d.get("world") != null:
 		WorldSave.restore(combat, strategy, d["world"])
+	Net.send_game()  # port: the partner goes along
 	return true
 
 
 ## SURRENDER (0xE244 -> 0xE1DE): the game is over; a new one waits on OPS.
 static func end_game() -> void:
+	Net.leave("THE GAME IS OVER" if Net.is_host else "")
 	started = false
 	new_map(randi() % 4)
 	strategy = Strategy.new(exe, map)

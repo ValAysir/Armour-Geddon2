@@ -339,7 +339,11 @@ func _ready() -> void:
 		slot_nodes.append(n)
 		slot_prev.append(null)
 		slot_shown.append(-1)
-	if Game.launch_slot >= 0:
+	if Net.taken(Game.launch_slot):  # port, two players: the partner was quicker
+		Game.launch_slot = -1
+		Net._say("THE OTHER PLAYER HAS THAT VEHICLE")
+		_to_screens.call_deferred(Game.SCREEN_OPS)
+	elif Game.launch_slot >= 0:
 		_take_slot(Game.launch_slot)
 		Game.launch_slot = -1
 	elif Game.watch:
@@ -817,7 +821,7 @@ func _set_detail() -> void:
 ## HUD colour.
 func _apply_options() -> void:
 	_apply_view_level()
-	clock.passes = time_factor
+	clock.passes = 1 if Net.linked() else time_factor  # 0x20B60: not over the link
 	if cockpit != null:
 		var c := hud
 		cockpit.hud_colour = Color8(((c >> 8) & 15) * 17, ((c >> 4) & 15) * 17, (c & 15) * 17)
@@ -842,6 +846,8 @@ func _option_key(k: int, shift: bool) -> bool:
 			view_level = clampi(view_level + (-1 if shift else 1), 0, 8)
 			Game.message(0, 0x4C4F, 0x14, {0x0C: 0x30 + view_level})  # 0xB9B6
 		KEY_F9:
+			if Net.linked():
+				return true
 			time_factor = maxi(time_factor >> 1, 1) if shift else mini(time_factor * 2, 8)
 			Game.message(0, 0x4C7E, 0x14, {0x0E: 0x30 + time_factor})  # 0x20B8A
 		KEY_F10:  # 0x4286: the shape table from the other list (low / high detail models)
@@ -1032,6 +1038,7 @@ func _take_slot(k: int) -> void:
 		_new_plane(v.design, v.x, v.z, v.heading, v.load, sim)
 	_taking = -1
 	slot = k
+	Net.take(k)
 	if v.fuel == null:
 		v.fuel = strategy.new_fuel(v)
 	fuel = v.fuel
@@ -1347,6 +1354,10 @@ func _compass_frame() -> void:
 			if u.active and not u.destroyed:
 				var at := _drawn_pos(u) / sc
 				add.call(at.x, -at.z, COMPASS_UNITS, Compass.Kind.ENEMY)
+	if Net.linked() and Net.partner_slot >= 0:  # port, two players: the other one, however far
+		var pv: Strategy.VehicleSlot = strategy.slots[Net.partner_slot]
+		if pv.sim != null and pv.deployed:
+			add.call(pv.sim.x, pv.sim.z, 1.0e9, Compass.Kind.PARTNER)
 	for st in map.structures:
 		if st.dead or st.health < 0:
 			continue
@@ -1372,7 +1383,7 @@ func _compass_frame() -> void:
 # put where they are in this view's own picture, every display frame.
 const EXTERNAL_HUD_VIEWS := [Views.EXTERNAL_1]
 ## The radar's dots there, in the compass strip's colours: the panel's own are made for its dark screen.
-const EXTERNAL_DOTS := {Cockpit.DOT_OURS: Color8(80, 255, 80), Cockpit.DOT_ENEMY: Color8(255, 60, 60),
+const EXTERNAL_DOTS := {Cockpit.DOT_OURS: Color8(80, 255, 80), Cockpit.DOT_PARTNER: Color8(255, 255, 255), Cockpit.DOT_ENEMY: Color8(255, 60, 60),
 	Cockpit.DOT_OUR_SHOT: Color8(255, 255, 255), Cockpit.DOT_ENEMY_SHOT: Color8(255, 230, 60), Cockpit.DOT_STRUCTURE: Color8(255, 150, 40),
 	Cockpit.DOT_46: Color8(80, 210, 255), Cockpit.DOT_51: Color8(200, 120, 255)}
 var external_hud := preload("res://scripts/external_hud.gd").new()
@@ -1737,6 +1748,8 @@ func _exit_tree() -> void:
 	_mouse_release()
 	if RenderingServer.frame_pre_draw.is_connected(_draw_horizon):
 		RenderingServer.frame_pre_draw.disconnect(_draw_horizon)
+	Net.release()  # port, two players: the vehicle is free again
+	Net.view_wreck = null
 	if combat != null:
 		combat.on_speech = Callable()
 		combat.on_jettison = Callable()
@@ -1758,6 +1771,9 @@ func _slot_lost(log := true) -> void:
 		return
 	if log:
 		strategy.log_event(Strategy.LOG_DESTROYED, slot)
+	if Net.guest():  # port: the host's wreck of it empties the slot
+		slot = -1
+		return
 	var v: Strategy.VehicleSlot = strategy.slots[slot]
 	v.design = -1
 	v.deployed = false
@@ -1801,6 +1817,9 @@ func _quick_note(text: String) -> void:
 
 ## Not while a wreck plays out or in the tower watch's free camera.
 func quick_save() -> void:
+	if Net.guest():
+		_quick_note("ONLY THE HOST CAN SAVE")
+		return
 	if wreck != null or not Game.started:
 		_quick_note("CANNOT SAVE NOW")
 		return
@@ -1810,6 +1829,9 @@ func quick_save() -> void:
 
 ## Ctrl+L: the first asks, a second within Game.QUICK_CONFIRM_MS loads.
 func quick_load_key() -> void:
+	if Net.guest():
+		_quick_note("ONLY THE HOST CAN LOAD")
+		return
 	if not Game.quick_exists():
 		_quick_note("NO QUICK SAVE")
 		return
@@ -1824,6 +1846,10 @@ func quick_load_key() -> void:
 ## The game as it was: back in the vehicle that was being driven (the 3D
 ## view starts again on it), else the operations screen.
 func quick_load_now() -> void:
+	if Net.guest():
+		_quick_note("ONLY THE HOST CAN LOAD")
+		return
+	Net.release()
 	var k := Game.quick_load()
 	if k == -2:
 		_quick_note("QUICK SAVE UNREADABLE")
@@ -1968,7 +1994,9 @@ func _camera(pos: Vector3, basis: Basis) -> void:
 func _dump_or_hit(x: int, z: int, altitude: int, radius: int) -> bool:
 	var st := map.entered(x, z, altitude, radius)
 	if st != null:
-		if strategy != null:
+		if strategy != null and slot >= 0:
+			Net.act("take_dump", [slot, st.index])
+		elif strategy != null:
 			strategy.take_dump(st, fuel)
 		else:
 			fuel.fill()
@@ -2010,7 +2038,10 @@ func _burn() -> void:
 			or (Pad.held(JOY_BUTTON_A) and not _radial_open()):  # port: the pad's A refuels while held
 		_refuel = false
 		var y: int = plane.y if plane != null else -vehicle.altitude
-		strategy.refuel(fuel, sim.x, y, sim.z)
+		if slot >= 0:
+			Net.act("refuel", [slot, sim.x, y, sim.z])
+		else:
+			strategy.refuel(fuel, sim.x, y, sim.z)
 
 
 ## +$98 while its pod is still there.
@@ -2036,7 +2067,7 @@ func _lift_key() -> bool:
 	var above: int = (-plane.y - plane.half_height) if plane != null else (vehicle.altitude - vehicle._base_altitude)
 	if moving or above > 500:
 		return false
-	if strategy.retrieve_on_lift(slot, sim.x, sim.z, sim.radius) < 0:
+	if Net.act("retrieve", [slot, sim.x, sim.z, sim.radius]) < 0:
 		return false
 	sim.engine = false  # 0x20DEA
 	sim.throttle = 0
@@ -2118,7 +2149,7 @@ func _radar() -> void:
 		var b: Combat.Body = recs[k]
 		if v.sim != null and v.deployed and v.design >= 0 and b != p:
 			var at: Vector2i = Vector2i(b.x, b.z) if b.active else Vector2i(v.sim.x, v.sim.z)
-			c.plot(at.x - p.x, at.y - p.z, p.right, p.fwd, Cockpit.DOT_OURS, b, true)
+			c.plot(at.x - p.x, at.y - p.z, p.right, p.fwd, Cockpit.DOT_PARTNER if Net.taken(k) else Cockpit.DOT_OURS, b, true)
 	for u in combat.units:
 		if u.active:
 			c.plot(u.x - p.x, u.z - p.z, p.right, p.fwd, Cockpit.DOT_ENEMY, u, u.state != Combat.S_WRECK)
@@ -2143,7 +2174,9 @@ func _radar() -> void:
 			continue
 		for st in map.structures_in(x * map.height + z):
 			if c.plot(st.x - p.x, st.z - p.z, p.right, p.fwd, Cockpit.DOT_STRUCTURE, st, not st.dead):
-				st.known = true
+				if not st.known:
+					st.known = true
+					Net.know(st)
 
 
 func _remember() -> void:
@@ -2705,6 +2738,7 @@ func _lost(kind: String) -> void:
 	if slot >= 0 and _riding():
 		var v: Strategy.VehicleSlot = strategy.slots[slot]
 		if not v.dead_in_lift:
+			Net.lost(kind, true)
 			v.dead_in_lift = true
 			combat.player.destroyed = true
 			strategy.log_event(Wreck.MESSAGES["lift"], slot)
@@ -2741,6 +2775,8 @@ func _wreck_start(kind: String) -> void:
 	w.radius = plane.radius if plane != null else vehicle.radius
 	w.start(kind, Strategy.state_of(design))
 	wreck = w
+	Net.view_wreck = w
+	Net.lost(kind)
 	_wreck_gone = 0
 	p.destroyed = true  # the computer stops shooting at it
 	if plane != null:
@@ -2768,7 +2804,8 @@ func _wreck_frame() -> bool:
 	w.tick()
 	if w.moving() and map.collides(w.x, w.z, -w.y, w.radius):
 		w.burst()  # 0x1758C -> 0x177CC: a wreck that hits scenery explodes
-	for i in w.explosions:  # 0x151F4: a computer shot record becomes an explosion
+	# Port, two players: the guest's copy of the shots and the smoke is the host's.
+	for i in w.explosions if not Net.guest() else 0:  # 0x151F4: a computer shot record becomes an explosion
 		var s := combat._free(Combat.PLAYER_POOL, 10, false)
 		if s != null:
 			s.x = w.x
@@ -2779,7 +2816,7 @@ func _wreck_frame() -> bool:
 			s.fwd = Vector3.BACK
 			_wreck_boom = not _wreck_boom  # 0x184E6: rocket and laser explosions in turn
 			combat._explode(s, Combat.S_BOOM_ROCKET if _wreck_boom else Combat.S_BOOM_LASER)
-	if w.puff.size() > 0:  # 0x1F1AC: a new puff every frame, the oldest record reused
+	if w.puff.size() > 0 and not Net.guest():  # 0x1F1AC: a new puff every frame, the oldest record reused
 		combat.add_puff(w.x, w.y, w.z, w.puff[0], w.puff[1])
 	var p := combat.player
 	p.x = w.x
@@ -2856,6 +2893,8 @@ func _draw_wreck(t: float) -> void:
 func _wreck_end() -> void:
 	var w := wreck
 	wreck = null
+	Net.view_wreck = null
+	Net.my_slot = -1
 	if slot >= 0:
 		_slot_lost(false)
 		Game.last_slot = -1
@@ -3532,7 +3571,7 @@ func _teleport_key(destroy: bool) -> void:
 		c.pod = -1
 		return
 	if destroy:
-		to.state = -1
+		Net.act("pod_gone", [c.pod])
 		return
 	var sim = plane if plane != null else vehicle
 	var from = strategy.pod_over(sim.x, sim.z)
@@ -3550,8 +3589,7 @@ func _teleport_key(destroy: bool) -> void:
 		if u.active and absi(u.x - to.x) <= 0xF00 and absi(u.z - to.z) <= 0xF00:
 			return
 	Game.message(0, 0x4D0A, 0x1E)  # 0x1702A
-	from.count = 0x19
-	to.count = 0x1E
+	Net.act("teleport", [strategy.pods.find(from), c.pod])
 	_teleport = [from, to]
 
 
@@ -3590,7 +3628,10 @@ func _kit_frame() -> void:
 					best_d = d
 					best = u
 		if best != null:
-			combat.launch_mini(combat.player.slots[e[2]], best)
+			if Net.guest():
+				Net.act("mini", [e[2], combat.units.find(best)])
+			else:
+				combat.launch_mini(combat.player.slots[e[2]], best)
 		if combat.player.slots[e[2]][2] <= 0:
 			_armed[k] = false
 		break
@@ -3604,23 +3645,13 @@ func _recycle() -> void:
 	var my_y: int = plane.y if plane != null else -vehicle.altitude
 	for k in Strategy.SLOTS:
 		var v: Strategy.VehicleSlot = strategy.slots[k]
-		if k == slot or v.design < 0 or not v.deployed or v.sim == null:
+		if k == slot or v.design < 0 or not v.deployed or v.sim == null or Net.taken(k):
 			continue
 		var y: int = v.sim.y if v.sim is Aircraft else -v.sim.altitude
 		if absi(v.x - sim.x) > 0x3200 or absi(v.z - sim.z) > 0x3200 or absi(y - my_y) > 0x3200:
 			continue
-		for e in v.load:
-			for n in maxi(e[1], 0) if e[0] >= 0 else 0:
-				strategy.items[e[0]].stock += 1
-				strategy.recycle(e[0])
-		strategy.items[v.design].stock += 1
-		strategy.recycle(v.design)
 		_msg(0, "%s RECYCLED" % strategy.items[v.design].name)
-		v.design = -1
-		v.deployed = false
-		v.load = []
-		v.sim = null
-		v.target = 0
+		Net.act("recycle_slot", [k])
 
 
 ## The pilot's eye now (view 0), in Godot space.
@@ -4214,7 +4245,13 @@ func _process(delta: float) -> void:
 	if map.items.is_empty():
 		return
 	label.visible = label_on or Game.error != ""
-	if paused:  # P (0x2104A): the world stops
+	if Net.linked():
+		clock.passes = 1
+		if paused:  # port: paused already as the partner joined: it is for both now
+			paused = false
+			if not Net.paused:
+				Net.toggle_pause()
+	if paused or Net.paused:  # P (0x2104A): the world stops
 		clock.reset()
 		return
 	_cloud_drift += CLOUD_WIND * delta * clock.passes  # Display.lit: the clouds move with the game's time
@@ -4369,6 +4406,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			quick_load_key()
 		return
+	if k == KEY_P and Net.linked():  # both stop, and either starts it again
+		paused = false
+		Net.toggle_pause()
+		return
 	if k == KEY_P:
 		paused = not paused
 		return
@@ -4378,7 +4419,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if k == KEY_F12:  # port only: the status line
 		label_on = not label_on
 		return
-	if paused:
+	if paused or Net.paused:
 		return
 	if watching:
 		_watch_key(event)
@@ -4610,7 +4651,7 @@ func _watch_key(event: InputEventKey) -> void:
 		return
 	if k >= KEY_F1 and k <= KEY_F6:  # 0x16E1A..: into a vehicle that is up
 		var v: Strategy.VehicleSlot = strategy.slots[k - KEY_F1]
-		if v.design >= 0 and v.deployed:
+		if v.design >= 0 and v.deployed and not Net.taken(k - KEY_F1):
 			watching = false
 			_take_slot(k - KEY_F1)
 		return
@@ -4677,8 +4718,12 @@ func _switch_slot(k: int) -> void:
 	var v: Strategy.VehicleSlot = strategy.slots[k]
 	if (driving and k == slot) or v.design < 0 or not v.deployed:
 		return
+	if Net.taken(k):  # port, two players (0x16E3A)
+		_quick_note("THE OTHER PLAYER HAS THAT VEHICLE")
+		return
 	if driving:
 		_leave_slot()
+		Net.release()
 	_take_slot(k)
 
 

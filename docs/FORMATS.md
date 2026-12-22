@@ -1072,7 +1072,7 @@ one (0x114CE).
   of 0x1C5C6 (8 bytes each: x0, y0, x1, y1; (108 + 16k, 167)) each get an icon from the hangar bank 0x206E42:
   25 ("NA") for an empty slot (+$66 negative); for a launched vehicle (+$00 not negative) in state 14 or more,
   26, or 27 for state 0x1E (a teleport under way); else the vehicle's item icon (+$10). The slot on show
-  (0x11B86) takes the lit icon (+30), and the slot being driven (0x11B88 = 0xFCFA) gets the overlay 0x207C42
+  (0x11B86) takes the lit icon (+30), and the partner's slot (0x11B88 = 0xFCFC; two players) gets the overlay 0x207C42
   (icon 28) on top.
 - The vehicle box is drawn as outlines: 0x1B8E0 sets 0x87A0 = 0x20 for the draw, and the face dispatch
   (0x8796: (mode word & 0x1C) + 0x87A0 into the branch table 0x87A4) then sends every face mode to 0x87E0,
@@ -1179,7 +1179,7 @@ height the map camera reaches, so in practice the relief is always drawn. Milest
 only drawn on the map's own interior (colour 16 and up, plane 4 set); the game fills every pixel in its
 window, frame edges included, which showed as pale wedges past the sides when the relief turned near
 the edges. Port addition: dragging with the left button across the map window turns it (4 heading units
-a pixel; the press still reaches the buttons under it, and the SPIN turning waits while dragging). The two-player serial link is not ported. Until milestone 40
+a pixel; the press still reaches the buttons under it, and the SPIN turning waits while dragging). The two-player serial link: see below. Until milestone 40
 the port drew the line figure before a game instead of in one (0xCCE2 read the wrong way round).
 
 ### Vehicle routes and the TACT / NAV panel (hub default view; `strategy_screen.gd`, `ground_vehicle.gd`)
@@ -2281,6 +2281,22 @@ units; the shots in flight), the directors' counters (Enemy), the combat's own c
 vehicle (its sim, so an aircraft in the air stays up) and the wrecks of the vehicles nobody drives. Links
 are kept as references (a record by slot or index, a structure by index, a rendezvous point by value) and
 made again on load, with each turret or patrol back as its structure's unit.
+
+### The two-player serial link (0xFA36, 0xFB9E..0x10672)
+
+One campaign on both machines, run in step: every pass each sends its stick and buttons (0xFE78: code 2, or 0x82
+with fire, then the four stick and throttle bytes, from 0x1D1F2 / 0x1D1FA) and, as they happen, codes for what the
+player did (0xFAE2, nothing without a link: 0xFCF8 clear). The reader (0xFED6) takes codes until the other's stick has
+come (57 of them, table 0xFEF6; more is "SYNC COMMAND ERROR", none for 150 blanks "SYNC TIME OUT ERROR", 0xFCA8 on)
+and then the pass runs with both. Both use the same random table position (0x2483E, sent at the start).
+- 2 PLAYERS sends code 0x0A with the checksum of a loaded save (0x23AEA), the random position, the four difficulty
+  words and the testers' flag; 0x10578 refuses a different save, answers, and the game starts when both have clicked.
+- 0xFCFC is the slot the other drives, 0xFEAA its record; 0xFCFA a slot it is about to take. Neither can be picked
+  (0x1205E, 0x16E3A, 0x114D6). The slot buttons' overlay 0x207C42 is on the slot 0xFCFC (0x1B790, from 0x11B88).
+- The second player's words are 0x1D204..0x1D210, its burst 0x1D210, fire 0x1D20C, flare 0x1D20F, refuel 0x1D20E.
+- Shots: 0-9 and 10-19 (0x11172A), except teleport and fuel pods (0x1AB7E, 0x1AB86). No time factor (0x20B60).
+- Pause (0x10304) shows "Player 2 Game paused". 0x1038E compares position bytes and sets 0x24514 when they differ.
+The port works another way (one machine runs the world, `scripts/net.gd`).
 
 ## Roadmap
 

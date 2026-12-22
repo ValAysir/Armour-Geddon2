@@ -58,6 +58,7 @@ const HARDPOINT_SCALE := 0x1B7C8  # per design: screen scale of the hardpoint pl
 const LIFT_KIND := 0x1E836  # per player state: which of a base's three lifts
 const LIFT_HEADING := 0x11DBE  # per lift: the heading a vehicle leaves it with
 const SLOTS := 6
+const VEHICLE_ITEMS := 9  # items 0-8 are vehicles
 const ROUTE_POINTS := 5  # point 0 and four waypoints (0x4500: no insert at count 4)
 const BASE_PIXELS := 0x107CE  # per base: the map pixel of its route point 0
 const LOG_TARGET := 0xD068  # "(n) TARGET REACHED"
@@ -612,6 +613,8 @@ func progress(f: Factory) -> int:
 ## 75, `factor` per blank (0x21B66: the passes per frame in the 3D view, 1 on
 ## the management screens).
 func vblank(count := 1, factor := 1) -> void:
+	if Net.guest():
+		return  # port: the host's clock
 	for k in count:
 		_blank -= factor
 		if _blank < 0:
@@ -1045,6 +1048,8 @@ func unload_materials(entry: Array, driven: bool) -> bool:
 
 
 func say(text: String) -> void:
+	if not Net.event("say", [text]):
+		return  # port, two players: it was for the partner
 	messages.append(text)
 	if on_message.is_valid():
 		on_message.call(text.to_lower())
@@ -1235,6 +1240,8 @@ static func slot_names() -> PackedStringArray:
 
 
 func save_to(slot: int, name: String) -> bool:
+	if Net.partner_slot >= 0:
+		Game.combat.sync_load(Net.partner_slot)
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
 	var f := FileAccess.open(SAVE_DIR + "/AG2SAVE.%d" % slot, FileAccess.WRITE)
 	if f == null:
@@ -1445,6 +1452,8 @@ func launch(slot: VehicleSlot, base: int) -> bool:
 ## 0xD32E: records the template's arguments now and keeps the text address.
 ## slot: the vehicle slot (0x17 / 0xFD), cls: the structure or unit class.
 func log_event(template: int, slot := -1, cls := 0) -> void:
+	if not Net.log_here(template, slot):
+		return  # port, two players: the host keeps the log
 	var args := PackedByteArray()
 	var a := template
 	while _exe.u8(a) != 0:
@@ -1479,7 +1488,7 @@ func log_event(template: int, slot := -1, cls := 0) -> void:
 func slot_pass(shapes: Array[Shapes.Shape], skip := -1) -> void:
 	for k in SLOTS:
 		var v: VehicleSlot = slots[k]
-		if k == skip or v.design < 0 or not v.deployed or v.lift != 0 or v.wreck != null or v.dead_in_lift or v.lost_by != "":
+		if k == skip or k == Net.partner_slot or v.design < 0 or not v.deployed or v.lift != 0 or v.wreck != null or v.dead_in_lift or v.lost_by != "":
 			continue
 		var sim = slot_sim(v, shapes)
 		var had: int = sim.target
@@ -1687,6 +1696,26 @@ func _recycle_rider(k: int) -> void:
 	if Game.combat != null:
 		Game.combat.players[k] = Combat.empty_body()  # its record is gone (-1)
 	retrieved.append(k)
+
+
+## The recycle pod's work on slot k (0x17200 -> 0x10FFA): what it carries and
+## the vehicle itself go back to the stores' recycling, and the slot is free.
+func recycle_slot(k: int) -> bool:
+	var v: VehicleSlot = slots[k]
+	if v.design < 0:
+		return false
+	for e in v.load:
+		for n in maxi(e[1], 0) if e[0] >= 0 else 0:
+			items[e[0]].stock += 1
+			recycle(e[0])
+	items[v.design].stock += 1
+	recycle(v.design)
+	v.design = -1
+	v.deployed = false
+	v.load = []
+	v.sim = null
+	v.target = 0
+	return true
 
 
 ## 0x10F92: an item's resources (its current stage's recipe) x 720 / 100 / 8,

@@ -106,6 +106,11 @@ Godot 4.3 (standard build). From the `godot` folder:
     xvfb-run -a godot --rendering-driver opengl3 -s scripts/shot_glide.gd        # port: enemies, our undriven vehicles, boxes and the lead mark move evenly every display frame and stay together
     xvfb-run -a godot --rendering-driver opengl3 -s scripts/shot_terrain.gd [-- air | near]     # the modern look's terrain: a sculpted hill from the ground (morning, evening) or the air, the floor's relief; near: the rock close up
 
+    godot --headless -s scripts/shot_netstate.gd                              # two players: the game as values, there and back, sizes
+    godot --headless -s scripts/shot_net.gd -- host & godot --headless -s scripts/shot_net.gd -- guest      # two players, two copies: join, screens, driving, shots, pause, wrecks, the same vehicle, a drop, rejoin, load, the end; a number after host / guest holds packets back so many ms
+    godot --headless -s scripts/shot_net2.gd -- host & godot --headless -s scripts/shot_net2.gd -- guest    # strangers, nonsense, the hangar, lifts, refuelling, flying, playing on alone
+    (shot_net_view.gd the same way under xvfb-run: pictures of the menu and the partner, in user://net_view)
+
 Screenshots go to Godot's `user://selftest/` folder; each script prints its checks.
 
 ## Next steps, in order
@@ -144,7 +149,8 @@ Godot 4.7 with its export templates. From the `godot` folder:
 
     godot --headless --export-release "Steam Deck" ../build/<folder>/ArmourGeddon2.x86_64
 
-then copy `original/` beside the program (GameFiles looks there). The Deck runs it at 60 fps in the
+then copy `original/` beside the program (GameFiles looks there). The "Windows" preset makes the PC build the same way
+(ArmourGeddon2.exe): two players need the same build on both machines. The Deck runs it at 60 fps in the
 modern look. Keep the renderer on Compatibility (`project.godot`): Forward+ was the default before and
 added SSAO and glow. Keep the hills' near / far split (`WorldViewer._hill_lod`, HILL_NEAR): sculpting
 every hill in the far view was 87 million triangles a frame and 10 fps on the Deck. When adding
@@ -184,6 +190,21 @@ Effects.boom. The original look still draws the game's explosion shapes and smok
 moves is drawn between its last two game frames (World viewer._between: _unit_at, _slot_at, _shot_at; _drawn_pos
 for anything), so marks and cameras must use _drawn_pos, not _godot_pos; the game's own sums keep _godot_pos. Not
 yet so: our own wrecks as they tumble.
+
+## Two players (22 December 2026)
+
+Net (net.gd, the autoload NetNode moves its packets) and NetState (net_state.gd); the menu is net_panel.gd; design in
+docs/superpowers/specs/2026-12-22-two-player-design.md. The host runs Game.world_pass; after it Net.after_pass sends
+what changed. On the guest world_pass only takes the next of those (Net.guest_pass). Things to keep in mind:
+
+- Anything a player does to the shared game (Strategy, pods, structures) must go through Net.act, with a line in
+  Net._do, ARGS and TOUCHES; done directly it works for the host only and is undone on the guest.
+- A new property of a record, a vehicle or a slot travels by itself (NetState reads the script's variables). If its
+  driver decides it, add it to BODY_MINE and BODY_SENT, or SLOT_MINE.
+- Code in the world pass that asks "is this the driven one" (p == player) needs the partner too: Combat._partner.
+- Something shown or played from the pass: Net.event (both, or the one it is for).
+- Raise Net.PROTOCOL when what is sent changes.
+- Not tried on real routers: opening the port (UPnP).
 
 ## Things known to be approximate or open
 
