@@ -117,7 +117,14 @@ func _init() -> void:
 	_btn(JOY_BUTTON_LEFT_SHOULDER, true)
 	await _frames(2)
 	_check("3D: L1 opens the control menu with QUICK SAVE and QUICK LOAD (%s)" % [w.radial.items],
-		w._radial_open() and w.radial.items.slice(3) == ["QUICK SAVE", "QUICK LOAD"])
+		w._radial_open() and w.radial.items.slice(3, 5) == ["QUICK SAVE", "QUICK LOAD"])
+	var lit: bool = Display.lit
+	await _l1_pick(5)
+	await _frames(4)
+	_check("3D: L1, LOOK, A: %s -> %s" % [lit, Display.lit], Display.lit != lit and w._lit_built == Display.lit)
+	await _l1_pick(5)
+	_check("3D: and back; it offers the %s look" % ("original" if lit else "modern"), Display.lit == lit
+		and w.control_items(true)[5] == "LOOK: " + ("ORIGINAL" if lit else "MODERN"))
 	await _l1_pick(3)
 	_check("3D: L1, QUICK SAVE, A: saved (%s)" % w.port_note, w.port_note == "QUICK SAVED")
 	w.vehicle.x += 30000

@@ -8,7 +8,7 @@ extends Control
 ##
 ## Then the end sequence (CdPlayer: the program's own animations, texts
 ## and sounds from AG2EXTRO and its .CD files); a key or a click ends it, as
-## the fire button and the left mouse button do (0x2398).
+## the fire button and the left mouse button do (0x2398; port: the pad's Start too).
 ##
 ## The card is read from the loader file itself: its text blocks in file
 ## order are the intro's, the game's, the win card (0x187) and the lose card
@@ -101,7 +101,8 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not (event is InputEventKey and event.pressed or event is InputEventMouseButton and event.pressed):
+	if not (event is InputEventKey and event.pressed or event is InputEventMouseButton and event.pressed
+			or event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START):  # port: the pad
 		return
 	if extro != null:
 		extro.abort()

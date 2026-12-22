@@ -101,6 +101,7 @@ Godot 4.3 (standard build). From the `godot` folder:
     xvfb-run -a godot --rendering-driver opengl3 -s scripts/shot_enemies.gd [-- off]     # the computer's models in the world: each unit, an emplacement closed and with its turret up, then the real waves for 6000 game frames
     xvfb-run -a godot --rendering-driver opengl3 -s scripts/shot_sites.gd     # the modern look's buildings: a base, an enemy complex by day and night, captured, damaged; every structure drawn once in its side's colours; triangles a frame
     xvfb-run -a godot --rendering-driver opengl3 -s scripts/shot_exthud.gd [-- off]     # port: the HUD over the external view 1 (external_hud.gd, World viewer._external_hud_frame): radar, picking, lock, payload, arrow, bomb mark, and the aiming cross (_aim_place) against shots really fired
+    xvfb-run -a godot --rendering-driver opengl3 -s scripts/shot_lead.gd         # port: the lead mark (Combat.lead) in the cockpit and the external view 1 against shots really fired at crossing targets; run it after changing a shot's flight
     xvfb-run -a godot --rendering-driver opengl3 -s scripts/shot_terrain.gd [-- air | near]     # the modern look's terrain: a sculpted hill from the ground (morning, evening) or the air, the floor's relief; near: the rock close up
 
 Screenshots go to Godot's `user://selftest/` folder; each script prints its checks.
@@ -147,6 +148,11 @@ added SSAO and glow. Keep the hills' near / far split (`WorldViewer._hill_lod`, 
 every hill in the far view was 87 million triangles a frame and 10 fps on the Deck. When adding
 detail to anything placed thousands of times, check RENDER_TOTAL_PRIMITIVES_IN_FRAME.
 
+## Version history
+
+`remake` is a local git repository (22 December 2026; no remote). Left out by `.gitignore`: `original/` (the
+game's own files), `build/`, `backup/`, `godot/.godot/` and `.superpowers/`. `.gitattributes` keeps every file
+byte for byte. docs/ has screenshots with the original's artwork: look before publishing it anywhere.
 ## The enemy models (21 December 2026)
 
 ModernModels.BY_SHAPE maps shapes 18, 19, 20, 22, 24, 43 and 202 to models/enemy_*.gd; all their

@@ -722,6 +722,73 @@ func weapon_reach() -> int:
 	return 0
 
 
+## Port (the lead mark): the armed unguided weapon's shots, frame by frame:
+## [how far along the muzzle's line after n frames, ...] (0 at n = 0), for as
+## long as they live; empty for the rest (missiles steer, bombs have their own
+## mark). The same steps as _launch, _bolt, _rocket, _mini_rocket and S_SHELL.
+const SHELL_SPEED := 1500
+const SHELL_FRAMES := 280  # about what the highest gun gives
+
+func shot_travel() -> PackedInt32Array:
+	var out := PackedInt32Array()
+	if player.sel < 0 or player.sel >= player.slots.size() or player.slots[player.sel][2] <= 0:
+		return out
+	var slot: Array = player.slots[player.sel]
+	var speed_w := _exe.s16(slot[3] + 0x0C)
+	var life_w := _exe.s16(slot[3] + 0x0E)
+	match slot[1]:
+		W.LASER:
+			for n in life_w + 1:
+				out.append((speed_w + player.speed) * n)
+		W.ROCKET, W.MINI_ROCKET:
+			var mini: bool = slot[1] == W.MINI_ROCKET
+			var d := player.speed
+			var total := 0
+			out.append(0)
+			for f in life_w:
+				if f < 20:
+					d += 150 if mini else 100
+				elif mini:
+					d = maxi(d - 75, speed_w) if d > speed_w else mini(d + 75, speed_w)
+				else:
+					d += -100 if d >= speed_w else 100
+				total += d
+				out.append(total)
+		W.SHELLS:
+			for n in SHELL_FRAMES + 1:  # it starts at the barrel's end
+				out.append(speed_w + SHELL_SPEED * n)
+	return out
+
+
+## How far one of our shots has fallen after n frames: a shell 8 faster each.
+func shot_drop(n: float) -> float:
+	return 4.0 * n * (n + 1.0) if player.slots[player.sel][1] == W.SHELLS else 0.0
+
+
+## Port (the lead mark): where to aim the armed weapon to hit `t` if it keeps
+## its speed and direction (+$2C..+$30): [the place it will be at, the
+## direction from the muzzle to fire in, the frames until then] in the game's
+## axes (y down), or [] when no shot reaches it. The first frame on which a
+## shot can have come as far as the target is; between frames by proportion.
+func lead(t: Body) -> Array:
+	var way := shot_travel()
+	if way.size() < 2:
+		return []
+	var m := player.muzzle
+	var from := Vector3(player.x, player.y, player.z) + player.right * m.x + player.down * m.y + player.fwd * m.z
+	var off := Vector3(t.x, t.y, t.z) - from
+	var vel := Vector3(t.vel)
+	var short := 0.0  # how far the shot was from reaching it, the frame before
+	for n in way.size():
+		var gap := (off + vel * n + Vector3(0, -shot_drop(n), 0)).length() - way[n]
+		if gap <= 0.0:
+			var k := float(n) if n == 0 else n - 1 + short / (short - gap)
+			var aim := off + vel * k + Vector3(0, -shot_drop(k), 0)
+			return [from + off + vel * k, aim.normalized(), k]
+		short = gap
+	return []
+
+
 ## 0x17126: arming an entry sets the vehicle's +$74, the shape its shots
 ## take, from the design's +$08 type offset, except that the laser's
 ## (0xFD90, the gun in the stores) becomes 0xFF98, the beam.
@@ -804,7 +871,7 @@ func _launch(s: Shot, slot: Array, speed_w: int, life_w: int, dmg_w: int, reload
 			s.z += barrel.z
 			var jx := (_rand() & 15) - 8
 			var jy := (_rand() & 15) - 8
-			s.vel = _to_world(s, Vector3i(jx, jy, 1500))
+			s.vel = _to_world(s, Vector3i(jx, jy, SHELL_SPEED))
 		W.FUEL_TANK:
 			# 0x1B384: no height or attitude check. The entry's count is cleared,
 			# its fuel taken off the total and the next tank chosen (0x11DFA);

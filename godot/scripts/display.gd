@@ -40,6 +40,7 @@ const FOG_START := 1200000.0  # game units: the fog begins (the game draws to ab
 const FOG_END := 3000000.0  # all fog: the backdrop's colour
 static var version := 0
 static var _loaded := false
+static var _node: Display  # the autoload, for its notice
 
 var _toast: Label
 var _toast_left := 0.0
@@ -127,6 +128,16 @@ static func set_lit(on: bool) -> void:
 	version += 1
 
 
+## Ctrl+F2, and the pad's L1 menu: the modern look on or off, kept, with its notice.
+static func toggle_lit() -> void:
+	set_lit(not lit)
+	_save()
+	if _node != null:
+		_node._toast.text = "Look: modern" if lit else "Look: the original's flat colours"
+		_node._toast.visible = true
+		_node._toast_left = 2.0
+
+
 static func set_vehicle_texture(on: bool) -> void:
 	_load()
 	vehicle_texture = on
@@ -179,6 +190,7 @@ static func toggle_fullscreen() -> void:
 # --- The autoload node: keys, the notice, the window's size -------------------
 
 func _ready() -> void:
+	_node = self
 	_load()
 	var cfg := ConfigFile.new()
 	if cfg.load(CONFIG) == OK and bool(cfg.get_value("display", "fullscreen", false)):
@@ -230,11 +242,7 @@ func _input(event: InputEvent) -> void:
 		_toast_left = 2.0
 		get_viewport().set_input_as_handled()
 	elif k.keycode == KEY_F2 and k.ctrl_pressed:
-		set_lit(not lit)
-		_save()
-		_toast.text = "Lighting: modern (trial)" if lit else "Lighting: the original's flat colours"
-		_toast.visible = true
-		_toast_left = 2.0
+		toggle_lit()
 		get_viewport().set_input_as_handled()
 	elif k.keycode == KEY_F3 and k.ctrl_pressed:
 		set_vehicle_texture(not vehicle_texture)

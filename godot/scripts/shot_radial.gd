@@ -24,9 +24,10 @@ func _init() -> void:
 	var w = load("res://scripts/world_viewer.gd")
 	var sc = load("res://scripts/strategy_screen.gd")
 	for on in [true, false]:
-		m.open("CONTROL", w.control_items(on), w.CONTROL_ICONS_ON if on else w.CONTROL_ICONS_OFF)
-		await _shot(m, "control_%s" % ("running" if on else "stopped"), 1 if on else 0)
-	m.open("CONTROL", w.control_items(true), w.CONTROL_ICONS_ON)
+		m.open("CONTROL", w.control_items(on), w.control_icons(on))
+		await _shot(m, "control_%s" % ("running" if on else "stopped"), 1 if on else 5)
+		Display.lit = not Display.lit  # (the other look's icon)
+	m.open("CONTROL", w.control_items(true), w.control_icons(true))
 	await _shot(m, "control_open", -1)
 	m.open("SAVE", sc.QUICK_ITEMS, sc.QUICK_ICONS)
 	await _shot(m, "save", 1)

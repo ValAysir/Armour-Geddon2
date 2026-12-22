@@ -20,7 +20,8 @@ const ICON_ACROSS := 6
 const ICON_SIZE := 27.0
 const ICON_SIZE_HI := 32.0
 const ICONS := ["heavy_tank", "light_tank", "mdp", "rtv", "hovercraft", "bomber", "fighter", "helicopter",
-	"airship", "engine_on", "engine_off", "waypoint", "beacon", "save", "load", "yes", "no", "empty", "hangar"]
+	"airship", "engine_on", "engine_off", "waypoint", "beacon", "save", "load", "yes", "no", "empty", "hangar",
+	"look_modern", "look_original"]
 ## The first nine are the vehicles, by design number.
 
 static var _sheet: Texture2D

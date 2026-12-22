@@ -4,7 +4,8 @@ extends Control
 ## decoys, the payload or teleport list while it is up (V), the target's name
 ## and range, the waypoint and the HUD messages; and over the world a box on
 ## each enemy the radar has, an arrow at the edge toward a target out of the
-## picture, and where the bombs would land, and a cross where the
+## picture, and where the bombs would land, a ring where to put the cross to
+## hit the moving target (the lead mark), and a cross where the
 ## armed weapon's shots go (the camera does not look down the nose, so it moves). The view's own texts (its name, the VELOCITY line) and
 ## the compass strip stay as they are.
 ##
@@ -42,6 +43,7 @@ var bomb = null  # where the bombs would land, or null
 enum { AIM_NOSE, AIM_SHOT, AIM_ON }  # only where the nose points (faint); a weapon's; it is on the target
 var aim = null  # where the armed weapon's shots go, or null
 var aim_kind := AIM_NOSE
+var lead: Array = []  # [place, the target's place]: with the cross here the shots hit the moving target
 var _font: ImageTexture
 
 
@@ -113,6 +115,13 @@ func _draw() -> void:
 		var p: Vector2 = bomb
 		_outline(Rect2(p - Vector2(5, 3), Vector2(11, 7)), colour)
 		draw_rect(Rect2(p, Vector2.ONE), colour)
+	if not lead.is_empty():
+		var c := GREEN if aim_kind == AIM_ON else AMBER
+		var d: Vector2 = lead[0] - lead[1]
+		if d.length() > 9.0:
+			draw_dashed_line(lead[1] + d.normalized() * 4.0, lead[0] - d.normalized() * 5.0, Color(c, 0.7), 0.75, 2.0)
+		draw_arc(lead[0], 5.0, 0.0, TAU, 24, Color(0, 0, 0, 0.6), 2.0)
+		draw_arc(lead[0], 5.0, 0.0, TAU, 24, c, 1.0)
 	if aim != null:
 		var at: Vector2 = aim.round()
 		var c := Color(1, 1, 1, 0.45) if aim_kind == AIM_NOSE else (GREEN if aim_kind == AIM_ON else colour)

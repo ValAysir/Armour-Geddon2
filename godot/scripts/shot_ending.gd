@@ -40,10 +40,17 @@ func _init() -> void:
 	print("sequence: playing %s (branch %d), card text with the loading lines %s" % [go.extro != null,
 		go.extro.outcome if go.extro != null else -1, go.card_text(2, true)[2].size() > go.card_text(2)[2].size()])
 	await _shot("sequence")
-	var key := InputEventKey.new()
-	key.pressed = true
-	key.keycode = KEY_SPACE
-	go._unhandled_input(key)  # a key ends it (0x2398)
+	for b in [JOY_BUTTON_A, JOY_BUTTON_START]:  # the pad, through the real input path: only Start ends it
+		var j := InputEventJoypadButton.new()
+		j.button_index = b
+		j.pressed = true
+		Input.parse_input_event(j)
+		for i in 5:
+			await process_frame
+		print("the pad's %s: sequence %s" % ["A" if b == JOY_BUTTON_A else "Start",
+			"ended" if not is_instance_valid(go) or go.extro.aborted else "playing"])
+		if not is_instance_valid(go):
+			break
 	for i in 60:
 		await process_frame
 		if current_scene != go:

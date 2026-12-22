@@ -176,6 +176,8 @@ const BOX_RED := Color(1, 0.25, 0.25)
 var modern_targeting := false
 var target_boxes: Array = []
 var lock_diamond: Array = []
+var lead_mark: Array = []  # [place, the sight is on it, the target's place or null]: put the sight here to hit
+const LEAD := Color(1, 0.72, 0.2)
 var _design := 0
 var _overlay_img: Image
 var _overlay_pal := PackedColorArray()
@@ -605,6 +607,18 @@ func _targeting(img: Image) -> void:
 		var c: Vector2i = b[0]
 		var h: int = b[1]
 		_rect_outline(img, Rect2i(c.x - h, c.y - h, h * 2, h * 2), b[2])
+	if not lead_mark.is_empty():
+		var at: Vector2i = lead_mark[0]
+		var col: Color = BOX_GREEN if lead_mark[1] else LEAD
+		if lead_mark[2] != null:  # dots from the target to it
+			var d := Vector2(at - lead_mark[2])
+			for i in range(6, int(d.length()) - 4, 3):
+				_dot(img, lead_mark[2] + Vector2i((d.normalized() * i).round()), col)
+		for p in LEAD_RING:
+			_dot(img, at + p, col)
+			_dot(img, at + Vector2i(-p.y, p.x), col)
+			_dot(img, at - p, col)
+			_dot(img, at + Vector2i(p.y, -p.x), col)
 	if not lock_diamond.is_empty():
 		var c: Vector2i = lock_diamond[0]
 		var col: Color = lock_diamond[1]
@@ -614,6 +628,14 @@ func _targeting(img: Image) -> void:
 					Vector2i(c.x - r + i, c.y + i), Vector2i(c.x + r - i, c.y + i)]:
 				if p.x >= 0 and p.x < 320 and p.y >= 0 and p.y < img.get_height():
 					img.set_pixel(p.x, p.y, col)
+
+
+const LEAD_RING := [Vector2i(4, -1), Vector2i(4, 0), Vector2i(4, 1), Vector2i(3, 2), Vector2i(3, 3), Vector2i(2, 3)]
+
+
+func _dot(img: Image, p: Vector2i, col: Color) -> void:
+	if p.x >= 0 and p.x < 320 and p.y >= 0 and p.y < img.get_height():
+		img.set_pixel(p.x, p.y, col)
 
 
 func _rect_outline(img: Image, r: Rect2i, col: Color) -> void:

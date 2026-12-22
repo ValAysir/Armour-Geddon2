@@ -136,7 +136,23 @@ def hangar(p):
         p.box(30, y, 98, y + 8)
 
 
-DRAWN = [engine_on, engine_off, waypoint, beacon, save, load, yes, no, empty, hangar]
+def look_modern(p):
+    p.dot(64, 64, 22)                                # the sun
+    for a in range(0, 360, 45):
+        c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+        p.line([(64 + 34 * c, 64 + 34 * s), (64 + 50 * c, 64 + 50 * s)], 9)
+
+
+def look_original(p):
+    rows = ("100010001", "010000010", "000111000", "001111100", "101111101",
+            "001111100", "000111000", "010000010", "100010001")
+    for r, row in enumerate(rows):                   # the same sun in the original's big pixels
+        for i, on in enumerate(row):
+            if on == "1":
+                p.box(10 + i * 12, 10 + r * 12, 22.2 + i * 12, 22.2 + r * 12)
+
+
+DRAWN = [engine_on, engine_off, waypoint, beacon, save, load, yes, no, empty, hangar, look_modern, look_original]
 
 
 def vehicle(path):

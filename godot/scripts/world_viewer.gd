@@ -1435,11 +1435,22 @@ func _external_hud_frame() -> void:
 		var at = _bomb_ground()
 		h.bomb = _on_screen(at) if at != null else null
 	h.aim = null
-	var aim := _aim_place()
+	h.lead = []
+	h.aim_kind = h.AIM_NOSE
+	var lead := _lead()
+	var aim := _aim_place(lead)
 	if not aim.is_empty():
 		h.aim = _on_screen(aim[0])
 		h.aim_kind = h.AIM_SHOT if aim[1] else h.AIM_NOSE
-		if h.aim != null and aim[1]:
+		if not lead.is_empty():  # on the mark, not on the target, is what hits
+			var g: Vector3 = lead[0]
+			var on = _on_screen(Vector3(g.x, -g.y, -g.z) * WorldMap.GODOT_SCALE)
+			var from = _on_screen(_godot_pos(c.target))
+			if on != null and from != null and Rect2(0, 0, 320, 200).has_point(on):
+				h.lead = [on, from]
+				if h.aim != null and h.aim.distance_to(on) <= _lead_radius(lead[0]):
+					h.aim_kind = h.AIM_ON
+		elif h.aim != null and aim[1]:
 			for b in h.boxes:
 				if b[2] == Cockpit.BOX_GREEN and absf(h.aim.x - b[0].x) <= b[1] and absf(h.aim.y - b[0].y) <= b[1]:
 					h.aim_kind = h.AIM_ON
@@ -1462,8 +1473,11 @@ func _external_hud_frame() -> void:
 ## bombs have their own mark: with a missile, or nothing armed, the nose.
 ## The vehicle as drawn this display frame, not as at the last game frame, so
 ## the cross moves as smoothly as the view.
+## With a lead (Combat.lead) the place is as far along as the target will be
+## (a shell at something flying: where it is by then), so that the cross on
+## the lead mark is a hit.
 const AIM_FAR := 60000.0  # game units
-func _aim_place() -> Array:
+func _aim_place(lead := []) -> Array:
 	var p := combat.player
 	var kind: int = p.slots[p.sel][1] if p.sel >= 0 and p.sel < p.slots.size() and p.slots[p.sel][2] > 0 else -1
 	if kind in [Combat.W.BOMB, Combat.W.SLOW_BOMB]:
@@ -1483,6 +1497,11 @@ func _aim_place() -> Array:
 		from += dir * exe.s16(p.slots[p.sel][3] + 0x0C)  # the barrel
 		if from.y <= 0.0:
 			return []
+		if not lead.is_empty() and lead[0].y < -LEAD_FLYING:
+			var k: float = lead[2]
+			var by := from + dir * 1500.0 * k - Vector3(0, combat.shot_drop(k), 0)
+			if by.y > 0.0:
+				return [by * WorldMap.GODOT_SCALE, true]
 		var vy := -dir.y * 1500.0 + 4.0  # down: after n frames vy n + 4 n^2
 		var n := (-vy + sqrt(vy * vy + 16.0 * from.y)) / 8.0
 		return [Vector3(from.x + dir.x * 1500.0 * n, 0.0, from.z + dir.z * 1500.0 * n) * WorldMap.GODOT_SCALE, true]
@@ -1492,12 +1511,77 @@ func _aim_place() -> Array:
 		far = minf(far, combat.weapon_reach())
 		var t = cockpit.target
 		if t != null:
-			var d := (_godot_pos(t) / WorldMap.GODOT_SCALE - from).dot(dir)
+			var there := _godot_pos(t) / WorldMap.GODOT_SCALE
+			if not lead.is_empty():
+				there = flip.call(lead[0])
+			var d := (there - from).dot(dir)
 			if d > 0.0:
 				far = minf(d, combat.weapon_reach())
 	if dir.y < 0.0 and from.y > 0.0:
 		far = minf(far, from.y / -dir.y)
 	return [(from + dir * far) * WorldMap.GODOT_SCALE, straight]
+
+
+# --- Port: the lead mark ------------------------------------------------------
+#
+# Where to aim at the picked enemy so that a bolt, rocket or shell meets it if
+# it holds its course (Combat.lead works the shot's own flight out frame by
+# frame). In the cockpit the mark is where the weapon's sight has to be, in
+# the external view 1 where the target will be, for the cross. It turns green
+# when the shots would hit. Missiles steer and bombs have their own mark.
+const LEAD_FLYING := 3000.0  # game units up: not on the ground
+
+
+func _lead() -> Array:
+	var t = cockpit.target
+	if not (t is Combat.Body) or not combat.units.has(t) or not _target_alive(t) or t.state == Combat.S_WRECK:
+		return []
+	return combat.lead(t)
+
+
+## How near the mark counts as on it, in pixels: the size of the target's hit
+## box at that distance (never less than 2).
+func _lead_radius(at: Vector3) -> float:
+	var p := combat.player
+	var d := at.distance_to(Vector3(p.x, p.y, p.z))
+	return clampf(cockpit.target.size * Cockpit.VIEW_FOCAL / maxf(d, 1.0), 2.0, 12.0)
+
+
+## The cockpit's mark: [place, on it, the target's place or null], or [].
+## An aircraft's sight is straight ahead; a ground vehicle's moves half a
+## pixel for each unit of the gun (0x12C96), so the mark is that much above or
+## below it as the gun is out.
+func _cockpit_lead() -> Array:
+	if views.kind != Views.COCKPIT or views.look != 0:
+		return []
+	var lead := _lead()
+	if lead.is_empty():
+		return []
+	var p := combat.player
+	var dir: Vector3 = lead[1]
+	var x := dir.dot(p.right)
+	var y := dir.dot(p.down)
+	var z := dir.dot(p.fwd)
+	if z <= 0.05:
+		return []
+	var sight := Vector2(159, Cockpit.CENTRE_Y)
+	var at := Vector2(159 + x / z * Cockpit.VIEW_FOCAL, Cockpit.CENTRE_Y + y / z * Cockpit.VIEW_FOCAL)
+	if not p.aircraft:
+		if _sel_turret():
+			sight.y += p.gun >> 1
+		at.y = sight.y + (atan2(dir.y, Vector2(dir.x, dir.z).length()) * 1024.0 / PI - p.gun) / 2.0
+	if at.x < 0 or at.x >= 320 or at.y < 0 or at.y >= Cockpit.WINDOW_H:
+		return []
+	var on := _target_on_screen(cockpit.target)
+	return [Vector2i(at.round()), at.distance_to(sight) <= _lead_radius(lead[0]), on[0] if not on.is_empty() else null]
+
+
+## The armed weapon's hardpoint is a turret (mask bit 0): its sight follows the gun.
+func _sel_turret() -> bool:
+	var p := combat.player
+	var hp: Array = Game.strategy.hardpoints(p.design)
+	var k: int = p.slots[p.sel][4]
+	return k >= 0 and k < hp.size() and (hp[k][3] & 1) != 0
 
 
 ## A box over `t` in the external view; false when it is out of the picture.
@@ -2265,14 +2349,15 @@ func _pad_button(b: int) -> void:
 			_pad_view(-1)
 
 
-## The L1 menu's icons, with the engine running (it would stop it) and stopped.
-const CONTROL_ICONS_ON: Array[String] = ["engine_off", "waypoint", "beacon", "save", "load"]
-const CONTROL_ICONS_OFF: Array[String] = ["engine_on", "waypoint", "beacon", "save", "load"]
+## The L1 menu: what each item would do now (stop a running engine, leave the modern look).
+static func control_icons(engine: bool) -> Array[String]:
+	return ["engine_off" if engine else "engine_on", "waypoint", "beacon", "save", "load",
+		"look_original" if Display.lit else "look_modern"]
 
 
 static func control_items(engine: bool) -> Array[String]:
 	return ["ENGINE " + ("OFF" if engine else "ON"), "AUTOPILOT: WAYPOINT", "AUTOPILOT: BEACON",
-		"QUICK SAVE", "QUICK LOAD"]
+		"QUICK SAVE", "QUICK LOAD", "LOOK: " + ("ORIGINAL" if Display.lit else "MODERN")]
 
 
 ## L1 / R1 open their menu; A while one is open does its item.
@@ -2290,7 +2375,7 @@ func _radial_button(b: int) -> bool:
 		return false
 	if b == JOY_BUTTON_LEFT_SHOULDER:
 		var sim = plane if plane != null else vehicle
-		radial.open("CONTROL", control_items(sim.engine), CONTROL_ICONS_ON if sim.engine else CONTROL_ICONS_OFF)
+		radial.open("CONTROL", control_items(sim.engine), control_icons(sim.engine))
 		_radial_confirm = false
 	elif b == JOY_BUTTON_RIGHT_SHOULDER:
 		radial.open_vehicles(strategy)
@@ -2331,6 +2416,8 @@ func _radial_do(which: int, k: int) -> void:
 					radial.open("QUICK LOAD?", yes_no, ticks)
 					_radial_button_held = JOY_BUTTON_LEFT_SHOULDER
 					_radial_confirm = true
+			5:
+				Display.toggle_lit()  # as Ctrl+F2
 		return
 	var v: Strategy.VehicleSlot = strategy.slots[k]
 	if v.design >= 0 and v.deployed:
@@ -2956,6 +3043,7 @@ func _auto_target() -> void:
 	c.modern_targeting = TARGETING and (views.kind == Views.COCKPIT or _external_hud_on())
 	c.target_boxes = []
 	c.lock_diamond = []
+	c.lead_mark = []
 	if not c.modern_targeting:
 		return
 	if combat.fired_at != null:
@@ -3005,6 +3093,7 @@ func _auto_target() -> void:
 		if not on.is_empty():
 			c.target_boxes.append([on[0], clampi(int(TARGET_RADIUS * Cockpit.VIEW_FOCAL / maxf(on[1], 1.0)), 4, 24),
 				Cockpit.BOX_RED if ready else Cockpit.BOX_GREEN])
+	c.lead_mark = _cockpit_lead()
 	if missile and pick != null:
 		c.lock_diamond = [c.icon + Vector2i(7, 7), Cockpit.BOX_RED if ready else Cockpit.BOX_GREEN]
 
@@ -3316,17 +3405,15 @@ func _sight() -> void:
 		c.hud_sel_item = p.slots[p.sel][0]
 		if p.slots[p.sel][2] > 0:
 			c.hud_item = c.hud_sel_item
-		var hp: Array = Game.strategy.hardpoints(p.design)
-		var k: int = p.slots[p.sel][4]
-		c.hud_turret = k >= 0 and k < hp.size() and (hp[k][3] & 1) != 0
+		c.hud_turret = _sel_turret()
 	_instruments()
 	if text_printer == null:
 		text_printer = GameText.new(exe)
 	_outside_texts(p)
 	_ground_dots()
 	var img := c.sight_image(_world_pal(), text_printer, views.kind == Views.COCKPIT)
+	sight_rect.texture = ImageTexture.create_from_image(img)  # (first: a control is never smaller than its picture)
 	sight_rect.size = Vector2(img.get_size())
-	sight_rect.texture = ImageTexture.create_from_image(img)
 
 
 ## 0x3600, every ten game minutes, sets 0xEAA2 from the clock ("HH" at 0xCC86,
