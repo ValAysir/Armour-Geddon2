@@ -1445,6 +1445,16 @@ func _external_hud_frame() -> void:
 			if l.z > 0.0:
 				d = Vector2(-1.0 if l.x < 0.0 else 1.0, 0.25)  # behind the camera: the shorter way round
 			h.arrow = d.normalized() if d.length() > 0.001 else Vector2.DOWN
+	# The lock's diamond: as far from the target here as the game's icon is from
+	# it down the nose, where it slides and locks (Cockpit.sight).
+	h.diamond = []
+	if not c.lock_diamond.is_empty() and _lock_now.size() > 0 and _lock_now[0] == c.target:
+		var on = _on_screen(_drawn_pos(c.target))
+		if on != null:
+			var off: Vector2 = _lock_now[1]
+			if _lock_was.size() > 0 and _lock_was[0] == c.target:
+				off = _lock_was[1].lerp(off, clock.blend())
+			h.diamond = [on + off.limit_length(120.0), Cockpit.BOX_RED if h.locked else Cockpit.BOX_GREEN]
 	h.bomb = null
 	if p.sel >= 0 and p.sel < p.slots.size() and p.slots[p.sel][1] == Combat.W.BOMB:
 		var at = _bomb_ground()
@@ -1553,6 +1563,8 @@ func _aim_place(lead := []) -> Array:
 const LEAD_FLYING := 3000.0  # game units up: not on the ground
 
 
+var _lock_now: Array = []  # [the target, how far the lock's icon is from it] at the last game frame
+var _lock_was: Array = []  # and at the one before
 var _lead_now: Array = []  # [the target, the weapon, how far ahead of it] at the last game frame
 var _lead_was: Array = []  # and at the one before
 
@@ -3368,6 +3380,8 @@ func _cockpit_frame() -> void:
 	c.tick_messages()
 	_kit_frame()
 	_sight()
+	_lock_was = _lock_now
+	_lock_now = [c.target, Vector2(c.icon - _project(_godot_pos(c.target)) + Vector2i(7, 7))] if c.target != null else []
 	c.tick_lights(sim.engine, p.cloaked, plane.brake if plane != null else _ground_brake, p.targeted, p.missile_warning,
 		slot >= 0 and strategy.slots[slot].beacon, sim.target != 0)
 

@@ -44,6 +44,7 @@ enum { AIM_NOSE, AIM_SHOT, AIM_ON }  # only where the nose points (faint); a wea
 var aim = null  # where the armed weapon's shots go, or null
 var aim_kind := AIM_NOSE
 var lead: Array = []  # [place, the target's place]: with the cross here the shots hit the moving target
+var diamond: Array = []  # [place, colour]: the missile's lock, sliding onto the target; red once it is set
 var _font: ImageTexture
 
 
@@ -122,6 +123,11 @@ func _draw() -> void:
 			draw_dashed_line(lead[1] + d.normalized() * 4.0, lead[0] - d.normalized() * 5.0, Color(c, 0.7), 0.75, 2.0)
 		draw_arc(lead[0], 5.0, 0.0, TAU, 24, Color(0, 0, 0, 0.6), 2.0)
 		draw_arc(lead[0], 5.0, 0.0, TAU, 24, c, 1.0)
+	if not diamond.is_empty():
+		var at: Vector2 = diamond[0]
+		var line_at := PackedVector2Array([at + Vector2(0, -6), at + Vector2(6, 0), at + Vector2(0, 6), at + Vector2(-6, 0), at + Vector2(0, -6)])
+		draw_polyline(line_at, Color(0, 0, 0, 0.6), 2.0)
+		draw_polyline(line_at, diamond[1], 1.0)
 	if aim != null:
 		var at: Vector2 = aim.round()
 		var c := Color(1, 1, 1, 0.45) if aim_kind == AIM_NOSE else (GREEN if aim_kind == AIM_ON else colour)

@@ -157,14 +157,31 @@ func _init() -> void:
 	_say("picked: %s; weapon %s" % [h.target_text, h.weapon], c.target == u and h.weapon != "")
 	await _save("fighter")
 	var n := 0
+	var gaps := []
 	while not h.locked and n < 80:
 		_step(1)
 		n += 1
+		if not h.locked and not h.diamond.is_empty() and h.diamond[1] == Cockpit.BOX_GREEN:
+			gaps.append(h.diamond[0].distance_to(w._on_screen(w._drawn_pos(u))))
+			if n == 3:
+				await _save("locking")
+	print("the lock's diamond, green, slides onto the target: %s" % [gaps.map(func(g): return roundi(g))])
+	_say("it closes in", gaps.size() > 2 and gaps[-1] < gaps[0] * 0.5)
+	for i in 2:
+		_step(1)
+	w._draw_horizon()
+	_say("locked: the diamond red and on the target", h.locked and h.diamond.size() == 2 and h.diamond[1] == Cockpit.BOX_RED
+		and h.diamond[0].distance_to(w._on_screen(w._drawn_pos(u))) < 1.5)
 	_say("locked after %d frames" % n, h.locked)
 	var at = w._on_screen(w._godot_pos(u))
 	_say("boxes %d, the target's red and on it" % h.boxes.size(), h.boxes.size() == 2 and at != null
 		and h.boxes.any(func(b): return b[0].distance_to(at) < 1.5 and b[2] == Cockpit.BOX_RED))
 	await _save("locked")
+	for k in p.slots.size():
+		if p.slots[k][1] == Combat.W.LASER:
+			p.sel = k
+	_step(2)
+	_say("the laser armed: the lead mark for the picked target, no diamond", h.lead.size() == 2 and h.diamond.is_empty())
 	w._payload_next()
 	w._payload_next()
 	w.combat._port_message("AIRCRAFT DESTROYED")
