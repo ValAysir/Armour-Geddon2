@@ -374,7 +374,29 @@ func plot(dx: int, dz: int, right: Vector3, fwd: Vector3, colour: int, thing = n
 	var bit := _exe.u8(radar_mask + py * radar_stride + (px >> 3)) & (0x80 >> (px & 7))
 	if bit != 0:
 		dots.append([radar_at.x + px, radar_at.y + py, colour])
+		if colour == DOT_PARTNER:  # a blip of its own: the pixels round the dot, in turn
+			for o in PARTNER_BLIP[blip_phase()]:
+				var qx: int = px + o.x
+				var qy: int = py + o.y
+				if qx >= 0 and qx < radar_size.x and qy >= 0 and qy < radar_size.y \
+						and _exe.u8(radar_mask + qy * radar_stride + (qx >> 3)) & (0x80 >> (qx & 7)):
+					dots.append([radar_at.x + qx, radar_at.y + qy, colour, true])
 	return true
+
+
+## Port, two players: the other player's blip beats between a small and a
+## large open diamond, on the radars and the compass strip alike; nothing else
+## there has the shape or the beat. 0 the small one, 1 the large.
+const PARTNER_BLIP := [
+	[Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2), Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1),
+		Vector2i(-1, -1)],
+	[Vector2i(3, 0), Vector2i(-3, 0), Vector2i(0, 3), Vector2i(0, -3), Vector2i(2, 1), Vector2i(2, -1), Vector2i(-2, 1),
+		Vector2i(-2, -1), Vector2i(1, 2), Vector2i(1, -2), Vector2i(-1, 2), Vector2i(-1, -2)]]
+const BLIP_MS := 400
+
+
+static func blip_phase() -> int:
+	return (Time.get_ticks_msec() / BLIP_MS) & 1
 
 
 ## T (0x20E68 -> 0x20E82, in the cockpit view): the next entry of the radar's

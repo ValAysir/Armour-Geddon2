@@ -150,6 +150,13 @@ func _draw() -> void:
 	draw_rect(Rect2(RADAR.position.x + 1, mid.y, RADAR.size.x - 2, 1), Color(colour, 0.18))
 	for d in dots:
 		var p: Vector2 = mid + d[0] * (RADAR.size / 2 - Vector2(2, 2))
+		if d.size() > 2 and d[2]:  # port, two players: the other player's blip (Cockpit.PARTNER_BLIP)
+			draw_rect(Rect2(p.floor(), Vector2(1, 1)), d[1])
+			for o in Cockpit.PARTNER_BLIP[Cockpit.blip_phase()]:
+				var q := Rect2(p.floor() + Vector2(o), Vector2(1, 1))
+				if RADAR.encloses(q):
+					draw_rect(q, d[1])
+			continue
 		draw_rect(Rect2(p.floor(), Vector2(2, 2)), d[1])
 	draw_rect(Rect2(mid.x, mid.y - 2, 1, 4), WHITE)
 	draw_rect(Rect2(mid.x - 1, mid.y, 3, 1), WHITE)

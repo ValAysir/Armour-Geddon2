@@ -134,8 +134,8 @@ func _run() -> void:
 		s.slot_sim(s.slots[1], Game.shapes)
 		var a = s.slots[0].sim
 		var b = s.slots[1].sim
-		b.x = a.x + 300
-		b.z = a.z + 9000
+		b.x = a.x + 9000
+		b.z = a.z + 22000
 		s.slot_keep(1)
 		await meet("hosted")
 		await until(Net.hosting)
@@ -164,9 +164,15 @@ func _run() -> void:
 		await meet("both")
 		await until(func(): return Net.partner_slot == 1)
 		await wait(1.0)
+		await until(func(): return Cockpit.blip_phase() == 0)
+		await until(func(): return Cockpit.blip_phase() == 1)
 		await snap("cockpit")
+		await until(func(): return Cockpit.blip_phase() == 0)
+		await snap("cockpit_small")
 		current_scene.views.select(Views.EXTERNAL_1)
 		await wait(0.5)
+		await until(func(): return Cockpit.blip_phase() == 0)
+		await until(func(): return Cockpit.blip_phase() == 1)
 		await snap("external")
 		key(KEY_P)
 		await wait(0.4)

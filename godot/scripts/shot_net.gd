@@ -230,6 +230,10 @@ func _run() -> void:
 		_check("the guest's vehicle is drawn", wv.slot_nodes[0].visible)
 		wv._compass_frame()
 		_check("and on the compass", wv.compass.markers.any(func(m): return m[2] == Compass.Kind.PARTNER))
+		wv.vehicle.x = s.slots[0].sim.x + 9000  # beside it, within the radar's range
+		wv.vehicle.z = s.slots[0].sim.z + 22000
+		await wait(0.5)
+		_check("and has its blip on the radar", wv.cockpit.dots.any(func(d): return d[2] == Cockpit.DOT_PARTNER and d.size() == 4))
 		await meet("both2", [wv.vehicle.x, wv.vehicle.z])
 	else:
 		await meet("both")

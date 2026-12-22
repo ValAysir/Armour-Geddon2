@@ -1412,8 +1412,8 @@ func _external_hud_frame() -> void:
 	var p := combat.player
 	h.colour = c.hud_colour if c.hud_colour != null else Color8(255, 80, 80)
 	var mid := Vector2(c.radar_centre)
-	h.dots = c.dots.map(func(d): return [(Vector2(d[0], d[1]) - Vector2(c.radar_at) - mid) / mid,
-		EXTERNAL_DOTS.get(d[2], Color(1, 1, 1))])
+	h.dots = c.dots.filter(func(d): return d.size() < 4).map(func(d): return [(Vector2(d[0], d[1]) - Vector2(c.radar_at) - mid) / mid,
+		EXTERNAL_DOTS.get(d[2], Color(1, 1, 1)), d[2] == Cockpit.DOT_PARTNER])
 	h.radar_range = Cockpit.RANGE_TEXT[c.range_step - Cockpit.RANGE_MIN].strip_edges() + "KM"
 	h.bars = [["THR", _hud_throttle / 1024.0, -1.0], ["FUEL", (fuel.dial() if fuel != null else 0x400) / 1024.0, 0.2],
 		["CHRG", float(p.power) / maxf(p.power_max, 1), -1.0], ["SHLD", float(p.shields) / Combat.SHIELD_MAX, 0.3]]

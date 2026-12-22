@@ -98,7 +98,11 @@ func _draw() -> void:
 		var s := 3 if m[1] > 0.5 else 2
 		var xi := floori(x)
 		var r := Rect2(xi - s / 2, (HEIGHT - s) / 2, s, s)
-		if m[2] == Kind.ENEMY or m[2] == Kind.PARTNER:
+		if m[2] == Kind.PARTNER:  # the same beating blip as on the radars
+			draw_rect(Rect2(xi, HEIGHT / 2, 1, 1), c)
+			for o in Cockpit.PARTNER_BLIP[Cockpit.blip_phase()]:
+				draw_rect(Rect2(Vector2(xi, HEIGHT / 2) + Vector2(o), Vector2(1, 1)), c)
+		elif m[2] == Kind.ENEMY:
 			# A small diamond for a unit.
 			draw_rect(Rect2(xi, 2, 1, 5), c)
 			draw_rect(Rect2(xi - 1, 3, 3, 3), c)
