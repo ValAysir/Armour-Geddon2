@@ -319,11 +319,11 @@ func _radials() -> void:
 	await _frames(2)
 	_check("L1 released: the menu closes", not w._radial_open())
 	sim.engine = true
-	# AUTOPILOT: WAYPOINT, the second of five (the quick save and load follow): right, a little up.
+	# AUTOPILOT: WAYPOINT, the second of seven: right and up.
 	_btn(JOY_BUTTON_LEFT_SHOULDER, true)
 	await _frames(2)
-	_axis(JOY_AXIS_RIGHT_X, 0.95)
-	_axis(JOY_AXIS_RIGHT_Y, -0.31)
+	_axis(JOY_AXIS_RIGHT_X, 0.78)
+	_axis(JOY_AXIS_RIGHT_Y, -0.62)
 	await _frames(2)
 	await _tap_btn(JOY_BUTTON_A)
 	_axis(JOY_AXIS_RIGHT_X, 0.0)

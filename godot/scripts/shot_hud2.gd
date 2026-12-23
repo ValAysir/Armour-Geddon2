@@ -82,6 +82,7 @@ func _init() -> void:
 	if DisplayServer.get_name() != "headless":
 		root.size = Vector2i(1280, 800)
 	var was: bool = Display.lit
+	Display.names = true
 	Display.set_lit(false)
 	Game.ensure()
 	Game.started = true
@@ -134,6 +135,23 @@ func _init() -> void:
 	_say("five of theirs in reach", h.scope["count"] == 5)
 	_say("three names at most, the target's first with its health", h.labels.size() <= 3 and h.labels[0][4] and h.labels[0][5] >= 0.0)
 	await _save("ext_hq")
+	var names: bool = Display.names
+	var strip: bool = Display.compass
+	var e := InputEventKey.new()
+	e.keycode = KEY_N
+	e.shift_pressed = true
+	e.pressed = true
+	w._unhandled_input(e)
+	w._draw_horizon()
+	_say("Shift+N: names off, the compass left alone", Display.names != names and h.labels.is_empty() == names and Display.compass == strip)
+	w._unhandled_input(e)
+	w._draw_horizon()
+	_say("and on again", Display.names == names and h.labels.is_empty() != names)
+	w.radial.open("CONTROL", w.control_items(true), w.control_icons(true))
+	w.radial.chosen = 6
+	_say("the L1 menu's last item: %s" % w.radial.items[6], w.radial.items[6] == "NAMES: OFF")
+	await _save("radial")
+	w.radial.close()
 	w.combat.player.scanner = 15
 	var blanked := 0
 	for i in 40:

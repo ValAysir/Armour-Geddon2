@@ -227,6 +227,8 @@ docs/superpowers/specs/2026-12-23-hud-design.md.
 - Its distances go out as the 0.65th power (CLOSE). Its reach in figures is in the same metres as the target's range,
   so the cockpit's ".5KM" is 1.2 KM there: the game's own two scales do not agree.
 - Names.structure keeps quiet about booby traps and minefields, and the radar shows those as plain buildings.
+- The compass strip is drawn the same way. Names: Display.names (Shift+N, the pad's L1 menu, last item).
+- `tools/make_icons.py <the old sheet> <new sheet>` redraws the drawn icons and keeps the vehicles' pictures.
 - A unit's health is against the most hits it has been seen with (the record holds no maximum).
 - Test: `shot_hud2.gd` (headless for the checks; under xvfb, `-- cockpit_plane` etc. for single pictures).
 

@@ -125,6 +125,11 @@ func _init() -> void:
 	await _l1_pick(5)
 	_check("3D: and back; it offers the %s look" % ("original" if lit else "modern"), Display.lit == lit
 		and w.control_items(true)[5] == "LOOK: " + ("ORIGINAL" if lit else "MODERN"))
+	var names: bool = Display.names
+	await _l1_pick(6)
+	_check("3D: L1, NAMES, A: %s -> %s" % [names, Display.names], Display.names != names
+		and w.control_items(true)[6] == "NAMES: " + ("OFF" if Display.names else "ON"))
+	await _l1_pick(6)
 	await _l1_pick(3)
 	_check("3D: L1, QUICK SAVE, A: saved (%s)" % w.port_note, w.port_note == "QUICK SAVED")
 	w.vehicle.x += 30000

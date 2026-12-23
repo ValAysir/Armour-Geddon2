@@ -259,7 +259,6 @@ func _ready() -> void:
 	sight_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sight_rect.visible = false
 	layer.add_child(sight_rect)
-	compass.exe = Game.exe
 	compass.visible = false
 	layer.add_child(compass)
 	external_hud.exe = Game.exe
@@ -1333,8 +1332,6 @@ func _compass_frame() -> void:
 	compass.visible = Display.compass and (driving or watching) and map != null and not map.items.is_empty()
 	if not compass.visible:
 		return
-	if compass.exe == null:
-		compass.exe = exe  # the font (not loaded yet when the view starts)
 	_compass_place()
 	var cam := _view_camera()
 	var sc := WorldMap.GODOT_SCALE
@@ -1790,6 +1787,8 @@ func _health_of(t) -> float:
 ## nearest `sight` on the screen. `where` puts a place (Godot space) on it, or
 ## gives null.
 func _name_labels(where: Callable, sight: Vector2) -> Array:
+	if not Display.names:
+		return []
 	var p := combat.player
 	var target = cockpit.target if cockpit.target != null and _target_alive(cockpit.target) else null
 	var found := []
@@ -2741,12 +2740,12 @@ func _pad_button(b: int) -> void:
 ## The L1 menu: what each item would do now (stop a running engine, leave the modern look).
 static func control_icons(engine: bool) -> Array[String]:
 	return ["engine_off" if engine else "engine_on", "waypoint", "beacon", "save", "load",
-		"look_original" if Display.lit else "look_modern"]
+		"look_original" if Display.lit else "look_modern", "names_off" if Display.names else "names_on"]
 
 
 static func control_items(engine: bool) -> Array[String]:
 	return ["ENGINE " + ("OFF" if engine else "ON"), "AUTOPILOT: WAYPOINT", "AUTOPILOT: BEACON",
-		"QUICK SAVE", "QUICK LOAD", "LOOK: " + ("ORIGINAL" if Display.lit else "MODERN")]
+		"QUICK SAVE", "QUICK LOAD", "LOOK: " + ("ORIGINAL" if Display.lit else "MODERN"), "NAMES: " + ("OFF" if Display.names else "ON")]
 
 
 ## L1 / R1 open their menu; A while one is open does its item.
@@ -2807,6 +2806,8 @@ func _radial_do(which: int, k: int) -> void:
 					_radial_confirm = true
 			5:
 				Display.toggle_lit()  # as Ctrl+F2
+			6:
+				Display.toggle_names()  # as Shift+N
 		return
 	var v: Strategy.VehicleSlot = strategy.slots[k]
 	if v.design >= 0 and v.deployed:
@@ -4685,6 +4686,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if k == KEY_P:
 		paused = not paused
+		return
+	if k == KEY_N and event.shift_pressed:  # port only: the names by the sight
+		Display.toggle_names()
 		return
 	if k == KEY_N:  # port only: the compass strip
 		Display.toggle_compass()

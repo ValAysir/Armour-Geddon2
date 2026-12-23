@@ -5,8 +5,8 @@ extends Control
 ##
 ## It shows the bearing of the view's camera (0 = north, the game's own
 ## HEADING: +z on the map, east +x), 180 degrees across 150 pixels of the
-## 320 x 200 layout: a tick every 15 degrees, N E S W in the game's small font
-## (N in the HUD colour), a notch at the centre. Markers for what is near and
+## 320 x 200 layout, as fine as the screen (HudKit): a tick every 5 degrees,
+## N E S W (N in the HUD colour), a pointer at the centre. Markers for what is near and
 ## in front, as the world viewer gathers them each frame (World viewer
 ## ._compass_frame): enemy units, enemy-held structures, our bases' control
 ## towers, fuel pods and teleport pods. A marker is bigger and brighter the
@@ -20,7 +20,6 @@ const HEIGHT := 9
 const TOP := 10  # below the cockpit's clock bar
 const SPAN := 180.0  # degrees across the strip
 const FACING := 6.0  # degrees either side of the centre for the brackets
-const SMALL_FONT := 0x27FCA  # the small font by character code, 6 bytes each (0x12B84)
 const COLOURS := {
 	Kind.ENEMY: Color8(255, 60, 60),
 	Kind.ENEMY_SITE: Color8(255, 150, 40),
@@ -33,7 +32,6 @@ const COLOURS := {
 var bearing := 0.0  # degrees, the camera's
 var markers: Array = []  # [bearing degrees, nearness 0..1 (1 = close), Kind]
 var hud_colour := Color(1, 0.3, 0.3)
-var exe: AmigaExe
 var notch_inside := false  # no room below: the centre mark inside the strip
 
 
@@ -59,23 +57,21 @@ func strip_x(b: float) -> float:
 
 
 func _draw() -> void:
+	var line := Color(0.85, 0.85, 0.85, 0.75)
+	var mid := HEIGHT / 2.0
 	draw_rect(Rect2(0, 0, WIDTH, HEIGHT), Color(0, 0, 0, 0.5))
-	var line := Color(0.8, 0.8, 0.8, 0.6)
-	draw_rect(Rect2(0, 0, WIDTH, 1), line)
-	draw_rect(Rect2(0, HEIGHT - 1, WIDTH, 1), line)
-	# Ticks every 15 degrees; the four points get their letters.
-	for d in range(0, 360, 15):
+	draw_line(Vector2(0, 0.25), Vector2(WIDTH, 0.25), line, 0.5, true)
+	draw_line(Vector2(0, HEIGHT - 0.25), Vector2(WIDTH, HEIGHT - 0.25), line, 0.5, true)
+	# Ticks every 5 degrees, longer at 15 and 45; the four points get their letters.
+	for d in range(0, 360, 5):
 		var x := strip_x(d)
 		if x < 0.0:
 			continue
-		var xi := floori(x)
 		if d % 90 == 0:
-			var ch: int = "NESW".unicode_at(d / 90)
-			_glyph(xi - 2, 2, ch, hud_colour if d == 0 else Color(1, 1, 1))
-		elif d % 45 == 0:
-			draw_rect(Rect2(xi, HEIGHT - 4, 1, 3), line)
-		else:
-			draw_rect(Rect2(xi, HEIGHT - 3, 1, 2), line)
+			HudKit.text(self, Vector2(x, 0.4), "NESW"[d / 90], hud_colour if d == 0 else Color.WHITE, HudKit.NORMAL, 0.5)
+			continue
+		var tall := 3.4 if d % 45 == 0 else (2.4 if d % 15 == 0 else 1.2)
+		draw_line(Vector2(x, HEIGHT - 0.5 - tall), Vector2(x, HEIGHT - 0.5), line if d % 15 == 0 else Color(line, 0.45), 0.4, true)
 	# The markers, nearest last so it is on top; the one faced gets brackets.
 	var sorted := markers.duplicate()
 	sorted.sort_custom(func(a, b): return a[1] < b[1])
@@ -94,46 +90,30 @@ func _draw() -> void:
 		if x < 0.0:
 			continue
 		var c: Color = COLOURS[m[2]]
-		c.a = lerpf(0.45, 1.0, m[1])
-		var s := 3 if m[1] > 0.5 else 2
-		var xi := floori(x)
-		var r := Rect2(xi - s / 2, (HEIGHT - s) / 2, s, s)
-		if m[2] == Kind.PARTNER:  # the same beating blip as on the radars
-			draw_rect(Rect2(xi, HEIGHT / 2, 1, 1), c)
-			for o in Cockpit.PARTNER_BLIP[Cockpit.blip_phase()]:
-				draw_rect(Rect2(Vector2(xi, HEIGHT / 2) + Vector2(o), Vector2(1, 1)), c)
-		elif m[2] == Kind.ENEMY:
-			# A small diamond for a unit.
-			draw_rect(Rect2(xi, 2, 1, 5), c)
-			draw_rect(Rect2(xi - 1, 3, 3, 3), c)
-		else:
-			draw_rect(r, c)
+		c.a = lerpf(0.5, 1.0, m[1])
+		var at := Vector2(x, mid)
+		var r := lerpf(1.1, 2.0, m[1])
+		match m[2]:
+			Kind.PARTNER:  # the same beating blip as on the radars
+				HudKit.diamond(self, at, 2.2 if Cockpit.blip_phase() == 0 else 3.4, c)
+				draw_circle(at, 0.7, c, true, -1.0, true)
+			Kind.ENEMY:  # a unit: a tall diamond
+				_solid(at, r * 0.85, r * 1.5, c)
+			Kind.FUEL, Kind.TELEPORT:
+				_solid(at, r, r, c)
+			_:
+				draw_rect(Rect2(at - Vector2(r, r) * 0.85, Vector2(r, r) * 1.7), c)
 		if m == faced:
-			var b := Color(c, 1.0)
-			draw_rect(Rect2(xi - 4, 1, 1, HEIGHT - 2), b)
-			draw_rect(Rect2(xi + 4, 1, 1, HEIGHT - 2), b)
-			draw_rect(Rect2(xi - 4, 1, 2, 1), b)
-			draw_rect(Rect2(xi + 3, 1, 2, 1), b)
-			draw_rect(Rect2(xi - 4, HEIGHT - 2, 2, 1), b)
-			draw_rect(Rect2(xi + 3, HEIGHT - 2, 2, 1), b)
-	# The centre notch, under the strip, or a small pointer inside its bottom
-	# edge where there is no room below.
-	if notch_inside:
-		draw_rect(Rect2(WIDTH / 2 - 1, HEIGHT - 2, 3, 1), hud_colour)
-		draw_rect(Rect2(WIDTH / 2, HEIGHT - 3, 1, 1), hud_colour)
-	else:
-		draw_rect(Rect2(WIDTH / 2, HEIGHT, 1, 2), hud_colour)
-		draw_rect(Rect2(WIDTH / 2 - 1, HEIGHT + 2, 3, 1), hud_colour)
+			for s in [-1.0, 1.0]:
+				var e: float = x + 4.2 * s
+				draw_polyline(PackedVector2Array([Vector2(e - 1.6 * s, 1.1), Vector2(e, 1.1), Vector2(e, HEIGHT - 1.1),
+					Vector2(e - 1.6 * s, HEIGHT - 1.1)]), Color(c, 1.0), 0.6, true)
+	# The centre: a pointer under the strip, or inside its bottom edge where
+	# there is no room below.
+	var tip := HEIGHT - 2.6 if notch_inside else HEIGHT + 0.5
+	draw_colored_polygon(PackedVector2Array([Vector2(WIDTH / 2.0, tip), Vector2(WIDTH / 2.0 + 1.7, tip + 2.6),
+		Vector2(WIDTH / 2.0 - 1.7, tip + 2.6)]), hud_colour)
 
 
-## A character of the game's small font (5 rows, 4 pixels wide in the byte's
-## high half).
-func _glyph(x: int, y: int, ch: int, c: Color) -> void:
-	if exe == null:
-		return
-	var g := SMALL_FONT + ch * 6
-	for r in 5:
-		var v := exe.u8(g + r) & 0xF0
-		for b in 4:
-			if v & (0x80 >> b):
-				draw_rect(Rect2(x + b, y + r, 1, 1), c)
+func _solid(at: Vector2, w: float, h: float, c: Color) -> void:
+	draw_colored_polygon(PackedVector2Array([at + Vector2(0, -h), at + Vector2(w, 0), at + Vector2(0, h), at + Vector2(-w, 0)]), c)

@@ -4,6 +4,7 @@ RadialMenu.ICONS. The vehicles come from render_vehicle_icons.gd's pictures of
 the port's own models; the rest are drawn here.
 
     python make_icons.py <folder of vehicle pictures> <radial_icons.png>
+    python make_icons.py <a sheet made before> <radial_icons.png>    (its vehicles kept)
 """
 import math
 import sys
@@ -152,7 +153,22 @@ def look_original(p):
                 p.box(10 + i * 12, 10 + r * 12, 22.2 + i * 12, 22.2 + r * 12)
 
 
-DRAWN = [engine_on, engine_off, waypoint, beacon, save, load, yes, no, empty, hangar, look_modern, look_original]
+def names(p):
+    p.box(10, 22, 118, 76, r=9)                      # a name over the thing it belongs to
+    p.poly([(50, 74), (78, 74), (64, 92)])
+    p.box(24, 35, 104, 44, 0, r=3)
+    p.box(24, 54, 78, 63, 0, r=3)
+    p.dot(64, 108, 9)
+
+
+def names_off(p):
+    names(p)
+    p.line([(18, 14), (112, 112)], 20, 0)
+    p.line([(18, 14), (112, 112)], 9)
+
+
+DRAWN = [engine_on, engine_off, waypoint, beacon, save, load, yes, no, empty, hangar, look_modern, look_original,
+         names, names_off]
 
 
 def vehicle(path):
@@ -166,7 +182,12 @@ def vehicle(path):
 
 
 def main(folder, out):
-    cells = [vehicle("%s/%s.png" % (folder, n)) for n in VEHICLES]
+    if folder.endswith(".png"):
+        old = Image.open(folder).convert("RGBA")
+        cells = [old.crop((i % ACROSS * CELL, i // ACROSS * CELL, (i % ACROSS + 1) * CELL, (i // ACROSS + 1) * CELL))
+                 for i in range(len(VEHICLES))]
+    else:
+        cells = [vehicle("%s/%s.png" % (folder, n)) for n in VEHICLES]
     for f in DRAWN:
         p = Pen()
         f(p)

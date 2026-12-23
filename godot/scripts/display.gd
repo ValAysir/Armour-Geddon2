@@ -30,6 +30,7 @@ const BASE := Vector2(320, 200)
 static var scale_index := 4
 static var far_view := true
 static var compass := true  # the compass strip (Compass), N in the 3D views
+static var names := true  # what is near the sight has its name (HudKit.labels), Shift+N in the 3D views
 static var ground_texture := true  # the textured desert ground (Ctrl+F7), no ground marks
 static var sky_texture := true  # the textured sky: deepening blue, a high cloud deck (Ctrl+F6)
 static var rock_texture := true  # the hills textured in place of their dither (Ctrl+F5)
@@ -55,6 +56,7 @@ static func _load() -> void:
 		scale_index = clampi(int(cfg.get_value("display", "scale", scale_index)), 0, SCALES.size() - 1)
 		far_view = bool(cfg.get_value("display", "far_view", far_view))
 		compass = bool(cfg.get_value("display", "compass", compass))
+		names = bool(cfg.get_value("display", "names", names))
 		ground_texture = bool(cfg.get_value("display", "ground_texture", ground_texture))
 		sky_texture = bool(cfg.get_value("display", "sky_texture", sky_texture))
 		rock_texture = bool(cfg.get_value("display", "rock_texture", rock_texture))
@@ -97,6 +99,7 @@ static func _save() -> void:
 	cfg.set_value("display", "scale", scale_index)
 	cfg.set_value("display", "far_view", far_view)
 	cfg.set_value("display", "compass", compass)
+	cfg.set_value("display", "names", names)
 	cfg.set_value("display", "ground_texture", ground_texture)
 	cfg.set_value("display", "sky_texture", sky_texture)
 	cfg.set_value("display", "rock_texture", rock_texture)
@@ -132,8 +135,20 @@ static func set_lit(on: bool) -> void:
 static func toggle_lit() -> void:
 	set_lit(not lit)
 	_save()
+	_notice("Look: modern" if lit else "Look: the original's flat colours")
+
+
+## Shift+N, and the pad's L1 menu: the names by the sight on or off, kept, with its notice.
+static func toggle_names() -> void:
+	_load()
+	names = not names
+	_save()
+	_notice("Names: on" if names else "Names: off")
+
+
+static func _notice(what: String) -> void:
 	if _node != null:
-		_node._toast.text = "Look: modern" if lit else "Look: the original's flat colours"
+		_node._toast.text = what
 		_node._toast.visible = true
 		_node._toast_left = 2.0
 
