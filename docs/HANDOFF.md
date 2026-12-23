@@ -232,6 +232,8 @@ docs/superpowers/specs/2026-12-23-hud-design.md.
 - The briefings' coordinates, the cockpit's position figures and the NAV boxes are all world >> 10 (8 of the HUD's
   metres). Open missions on the maps: strategy_screen.gd `_mission_marks`; the current one: Strategy.current_mission of
   Game.mission_page; a place of missions 10 and 11 goes when its last target does. Test: `shot_missions.gd`.
+- The MISSIONS page is mission_page.gd (MissionPage), over the box the game clears; Strategy.mission_page still gives
+  the game's own texts with their codes.
 - A unit's health is against the most hits it has been seen with (the record holds no maximum).
 - Test: `shot_hud2.gd` (headless for the checks; under xvfb, `-- cockpit_plane` etc. for single pictures).
 

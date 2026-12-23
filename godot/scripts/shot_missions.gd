@@ -80,8 +80,30 @@ func _init() -> void:
 	_say("OPS: red marks on the map", _count(sc, 9, Rect2i(34, 12, 252, 103)) > 60)
 	await _save("ops")
 	sc.mode = sc.MISSIONS
+	s.say("QUICK SAVED")  # a second line at the top: the least room
+	var out := []
+	for lines in [true, false]:
+		sc.show_info = lines
+		for n in range(1, 24):
+			if n in range(12, 16):
+				continue
+			s.available = PackedInt32Array([n])
+			sc.page = 0
+			sc._redraw()
+			if sc.briefing.bottom > sc.briefing.size.y or sc.briefing.used < 8:
+				out.append([n, sc.briefing.used, sc.briefing.bottom])
+	_say("every briefing fits its box, at size 8 or more %s" % [out], out.is_empty() and sc.briefing.visible)
+	sc.show_info = true
+	for n in [16, 18, 11]:
+		s.available = PackedInt32Array([16, n])
+		sc.page = 1
+		sc._redraw()
+		await _save("briefing%d" % n)
+	s.available = PackedInt32Array([16, 17, 22, 11, 10])
+	sc.page = 3
+	sc.mode = sc.HUB
 	sc._redraw()
-	await _save("briefing")
+	_say("gone on the map", not sc.briefing.visible)
 	s.completed_mask |= 1 << 11
 	_say("that one done: the first still open is current", s.current_mission(sc.page) == 0)
 	s.completed_mask = (1 << 16) | (1 << 17) | (1 << 22) | (1 << 11) | (1 << 10)

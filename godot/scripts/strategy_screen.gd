@@ -143,6 +143,7 @@ var buf := PackedByteArray()
 var pal := PackedColorArray()
 var view := TextureRect.new()
 var info := Label.new()
+var briefing := MissionPage.new()  # port: the MISSIONS page
 var mode := HUB
 var page: int:  # 0x4A9E
 	get:
@@ -212,6 +213,7 @@ func _ready() -> void:
 	view.set_anchors_preset(Control.PRESET_FULL_RECT)
 	view.stretch_mode = TextureRect.STRETCH_SCALE
 	add_child(view)
+	add_child(briefing)  # under everything else that opens
 	info.add_theme_font_size_override("font_size", 8)
 	info.add_theme_color_override("font_outline_color", Color.BLACK)
 	info.add_theme_constant_override("outline_size", 3)
@@ -343,6 +345,7 @@ func _process(delta: float) -> void:
 
 func _redraw() -> void:
 	_dirty = false
+	briefing.visible = false
 	_model_update()
 	if pictures.has(mode):
 		buf = pictures[mode][0].duplicate()
@@ -362,7 +365,6 @@ func _redraw() -> void:
 	buf = base.duplicate()
 	if mode == MISSIONS:
 		_fill(16, 4, 191, 191, 1)  # 0x1408
-		_mission_page()
 	else:
 		_sites()
 		if mode == HUB:
@@ -385,6 +387,8 @@ func _redraw() -> void:
 		if not s.messages.is_empty():
 			line += "\n" + s.messages[-1]
 		info.text = line
+	if mode == MISSIONS and save_mode == 0:
+		briefing.open(strategy, page, info.get_minimum_size().y if show_info else 0.0)
 
 
 ## 0x26D6: every revealed factory and mine; ours yellow (colour 14 over the
@@ -496,14 +500,6 @@ func _mine_status(m: Strategy.Mine) -> void:
 			Strategy._patch_word(t, 4, v / 10000)  # 0x1D76
 			Strategy._patch_word(t, 10, v % 10000)  # 0x1D7C
 			_print(t, false, true)
-
-
-## 0x4B28: one page of the MISSIONS view, in the big font.
-func _mission_page() -> void:
-	text.fg = 0xF0
-	text.bg = 0xFF
-	for t in strategy.mission_page(page):
-		_print(t, true)
 
 
 # --- Input --------------------------------------------------------------------
