@@ -229,6 +229,9 @@ docs/superpowers/specs/2026-12-23-hud-design.md.
 - Names.structure keeps quiet about booby traps and minefields, and the radar shows those as plain buildings.
 - The compass strip is drawn the same way. Names: Display.names (Shift+N, the pad's L1 menu, last item).
 - `tools/make_icons.py <the old sheet> <new sheet>` redraws the drawn icons and keeps the vehicles' pictures.
+- The briefings' coordinates, the cockpit's position figures and the NAV boxes are all world >> 10 (8 of the HUD's
+  metres). Open missions on the maps: strategy_screen.gd `_mission_marks`; the current one: Strategy.current_mission of
+  Game.mission_page; a place of missions 10 and 11 goes when its last target does. Test: `shot_missions.gd`.
 - A unit's health is against the most hits it has been seen with (the record holds no maximum).
 - Test: `shot_hud2.gd` (headless for the checks; under xvfb, `-- cockpit_plane` etc. for single pictures).
 

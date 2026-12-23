@@ -52,6 +52,8 @@ var labels: Array = []  # the names of what is near the sight (HudKit.labels)
 var scope := {}  # the radar (RadarScope.draw)
 var health := -1.0  # the chosen target's, 0..1, or -1
 var view_name := ""
+var place_text := ""  # where we are, and the current mission, as the briefings give places
+var mission_text := ""
 var speed_text := ""
 var messages: Array = ["", ""]  # the game's two message channels, as words
 
@@ -119,7 +121,9 @@ func _draw() -> void:
 	HudKit.text(self, Vector2(160, 188), speed_text, WHITE, HudKit.NORMAL, 0.5)
 	HudKit.text(self, Vector2(4, 2), view_name, Color(1, 1, 1, 0.7), HudKit.SMALL)
 	if waypoint_text != "":
-		HudKit.text(self, Vector2(4, 10), waypoint_text, WHITE, HudKit.NORMAL)
+		HudKit.text(self, Vector2(4, 24), waypoint_text, WHITE, HudKit.NORMAL)
+	HudKit.text(self, Vector2(4, 9), place_text, WHITE, HudKit.SMALL)
+	HudKit.text(self, Vector2(4, 16), mission_text, AMBER, HudKit.SMALL)
 	HudKit.text(self, Vector2(160, 1), messages[0], WHITE, HudKit.NORMAL, 0.5)
 	HudKit.text(self, Vector2(160, 26), messages[1], WHITE, HudKit.BIG, 0.5)
 	HudKit.text(self, Vector2(160, 46), note, colour, HudKit.BIG, 0.5)

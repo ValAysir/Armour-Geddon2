@@ -1410,6 +1410,15 @@ func _external_hud_frame() -> void:
 	if p.aircraft:
 		h.speed_text += "    %d FT" % ((maxi(-p.y, 0) / 33) & 0xFFFF)
 	h.view_name = "EXTERNAL VIEW 1"
+	h.place_text = "POSITION  %05d,%05d" % [clampi(p.x >> 10, 0, 0x7FFF), clampi(p.z >> 10, 0, 0x7FFF)]  # as 0x6470
+	h.mission_text = ""
+	var mission := strategy.current_mission(Game.mission_page)
+	if mission >= 0:
+		var here := Vector2i(p.x >> 10, p.z >> 10)
+		var to := strategy.mission_places(mission)
+		to.sort_custom(func(a, b): return (a - here).length_squared() < (b - here).length_squared())
+		h.mission_text = "MISSION %d  %05d,%05d  %s" % [mission + 1, to[0].x, to[0].y,
+			HudKit.distance(maxi(absi(to[0].x - here.x), absi(to[0].y - here.y)) * 1024.0)]
 	for k in 2:
 		h.messages[k] = HudKit.plain(c.message[k]) if c.message_frames[k] >= 0 else ""
 	h.bars = [["SPEED", _hud_throttle / 1024.0, -1.0], ["FUEL", (fuel.dial() if fuel != null else 0x400) / 1024.0, 0.2],

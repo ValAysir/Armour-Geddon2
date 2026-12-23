@@ -29,6 +29,9 @@ static var last_slot := -1
 ## The game has been started from the OPS screen (1 PLAYER); before that OPS
 ## is the start menu (0xCCE2 set in the game).
 static var started := false
+## 0x4A9E: the page of the MISSIONS screen, kept between the screens (port):
+## its mission is the one the maps and the HUD point out (Strategy.current_mission).
+static var mission_page := 0
 ## The tower watch (0x136EC) is asked for: the 3D view opens on the current
 ## base's control tower with nobody driven.
 static var watch := false
@@ -199,6 +202,7 @@ static func load_game(d: Dictionary) -> bool:
 static func end_game() -> void:
 	Net.leave("THE GAME IS OVER" if Net.is_host else "")
 	started = false
+	mission_page = 0
 	new_map(randi() % 4)
 	strategy = Strategy.new(exe, map)
 	_new_combat()

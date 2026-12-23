@@ -490,6 +490,40 @@ func _mission_target(st: WorldMap.Structure) -> void:
 		_unlock(UNLOCKS[n])
 
 
+## Port: the entry of the available list the maps and the HUD point out: the
+## one last looked at on the MISSIONS screen, or once that is done the first
+## still open; -1 when none is.
+func current_mission(page: int) -> int:
+	if page >= 0 and page < available.size() and not is_completed(available[page]):
+		return page
+	for i in available.size():
+		if not is_completed(available[i]):
+			return i
+	return -1
+
+
+## Port: where entry `i` still has something to do, x and z >> 10 as in its
+## briefing. One with several places loses each as its last target goes.
+func mission_places(i: int) -> Array[Vector2i]:
+	var m := missions[available[i]]
+	var all: Array[Vector2i] = [Vector2i(m.x, m.z)]
+	for p in m.points:
+		all.append(Vector2i(p[0], p[1]))
+	if all.size() == 1:
+		return all
+	var left := {}
+	for st in _map.structures:
+		if st.mission != m.number:
+			continue
+		var at := Vector2i(st.x >> 10, st.z >> 10)
+		var best := all[0]
+		for p in all:
+			if (p - at).length_squared() < (best - at).length_squared():
+				best = p
+		left[best] = true
+	return all.filter(func(p): return left.has(p)) if not left.is_empty() else all
+
+
 ## The texts of the MISSIONS screen for entry `i` of the available list
 ## (0x4B28): header, briefing, coordinates, objective, notes and status.
 func mission_page(i: int) -> Array[PackedByteArray]:

@@ -144,7 +144,11 @@ var pal := PackedColorArray()
 var view := TextureRect.new()
 var info := Label.new()
 var mode := HUB
-var page := 0  # 0x4A9E
+var page: int:  # 0x4A9E
+	get:
+		return Game.mission_page
+	set(v):
+		Game.mission_page = v
 var popup: Strategy.Mine = null  # MINE STATUS shown
 var drag: Strategy.Mine = null
 var drag_far := false  # 0x1DB8
@@ -362,6 +366,7 @@ func _redraw() -> void:
 	else:
 		_sites()
 		if mode == HUB:
+			_missions_on_map()
 			_routes()
 		if drag != null:
 			var p := _site_pos(drag.site)
@@ -2143,6 +2148,10 @@ class OpsMap:
 		_draw_sites(buf, sc)
 		_draw_smoke(buf)
 		_draw_records(buf)
+		for p in sc._mission_marks():  # port: the open missions
+			var v := view(Vector3(p[0].x << 10, 0, p[0].y << 10))
+			if inside(v) and WIN.has_point(Vector2i(project(v))):
+				sc._mission_mark(Vector2i(project(v)), p[1], p[2], 9, 1, 16, WIN)
 
 	## 0x1F55E's size check on the relief, given (0, the camera's y (0xD4D0),
 	## 0): each against the object's +$28, the draw limit F8's view level sets
@@ -2523,6 +2532,68 @@ func _wp_release() -> void:
 			r.remove_at(k)
 			nav_point = -1
 			return
+
+
+## Port: the open missions on the maps, each a ring round its place with its
+## number on the MISSIONS screen; the current one (Strategy.current_mission) flashes.
+func _missions_on_map() -> void:
+	for p in _mission_marks():
+		var x: int = ((((p[0].x >> 6) * 3) >> 3)) + 16
+		var y: int = (((0x1FF - (p[0].y >> 6)) * 3) >> 3) + 3
+		_mission_mark(Vector2i(x, y), p[1], p[2], 15, 3, 0, MAP_RECT)
+
+
+## [place (x, z >> 10), number, whether it is the current one's], that one last.
+func _mission_marks() -> Array:
+	var out := []
+	if not Game.started:
+		return out
+	var now := strategy.current_mission(page)
+	for i in strategy.available.size():
+		if i != now and not strategy.is_completed(strategy.available[i]):
+			for p in strategy.mission_places(i):
+				out.append([p, i + 1, false])
+	if now >= 0:
+		for p in strategy.mission_places(now):
+			out.append([p, now + 1, true])
+	return out
+
+
+const MISSION_FONT := 0x27FCA  # the small font by character code, 6 bytes each (0x12B84)
+const MISSION_RING := ["0011100", "0100010", "1000001", "1000001", "1000001", "0100010", "0011100"]
+
+
+## `c`, or by turns `flash` for the current mission, over an edge in `dark`:
+## colours of the whole picture's palette, all five planes written.
+func _mission_mark(at: Vector2i, number: int, current: bool, c: int, flash: int, dark: int, inside: Rect2i) -> void:
+	if current and (_blank >> 4) & 1:
+		c = flash
+	var dots: Array[Vector2i] = []
+	for r in 7:
+		for i in 7:
+			if MISSION_RING[r][i] == "1":
+				dots.append(at + Vector2i(i - 3, r - 3))
+	if current:  # a dot in the middle too
+		dots.append(at)
+	var label := str(number)
+	var wide := label.length() * 4
+	var from := at + Vector2i(5, -2)
+	if from.x + wide > inside.end.x:
+		from.x = at.x - 4 - wide
+	for k in label.length():
+		var g := MISSION_FONT + label.unicode_at(k) * 6
+		for r in 5:
+			var v := exe.u8(g + r) & 0xF0
+			for b in 4:
+				if v & (0x80 >> b):
+					dots.append(from + Vector2i(k * 4 + b, r))
+	for d in dots:
+		for e in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]:
+			if inside.has_point(d + e):
+				buf[(d.y + e.y) * 320 + d.x + e.x] = dark
+	for d in dots:
+		if inside.has_point(d):
+			buf[d.y * 320 + d.x] = c
 
 
 ## 0x48EA..0x49DC: every slot's route (the selected one last, in its own
