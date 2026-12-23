@@ -10,22 +10,22 @@ extends Control
 ## the compass strip stay as they are.
 ##
 ## World viewer fills the fields (_external_hud_frame) and it draws itself in
-## the 320 x 200 layout, in the game's small font and the HUD's colour (H).
+## the 320 x 200 layout, as fine as the screen (HudKit), in the HUD's colour (H).
+## The radar is its own (RadarScope); the names are near the sight (labels).
 
-const FONT := 0x27FCA  # the small font by character code, 6 bytes each (0x12B84)
 const BACK := Color(0, 0, 0, 0.42)
 const DIM := Color(1, 1, 1, 0.28)
 const WHITE := Color(1, 1, 1)
 const AMBER := Color(1, 0.72, 0.2)
 const RED := Color(1, 0.25, 0.25)
 const GREEN := Color(0.3, 1, 0.3)
-const RADAR := Rect2(6, 130, 62, 54)
-const BARS := Rect2(246, 138, 68, 46)
+const RADAR_AT := Vector2(40, 158)
+const RADAR_R := 34.0
+const BARS := Rect2(242, 154, 72, 38)
 const EDGE := Rect2(14, 26, 292, 98)  # where the arrow toward a target runs
 
 var exe: AmigaExe
 var colour := RED
-var dots: Array = []  # [place -1..1, colour]
 var radar_range := ""
 var bars: Array = []  # [name, 0..1 (below 0: backwards), warn below]
 var lights: Array = []  # [letter, on, colour when on]
@@ -47,7 +47,13 @@ var gun: Array = []  # a ground vehicle's gun: [where it points, held at the top
 var land_text := ""  # shells: how far off they come down (`aim` is where)
 var lead: Array = []  # [place, the target's place]: with the cross here the shots hit the moving target
 var diamond: Array = []  # [place, colour]: the missile's lock, sliding onto the target; red once it is set
-var _font: ImageTexture
+var sight := Vector2(160, 100)  # where the armed weapon points
+var labels: Array = []  # the names of what is near the sight (HudKit.labels)
+var scope := {}  # the radar (RadarScope.draw)
+var health := -1.0  # the chosen target's, 0..1, or -1
+var view_name := ""
+var speed_text := ""
+var messages: Array = ["", ""]  # the game's two message channels, as words
 
 
 func _init() -> void:
@@ -56,164 +62,100 @@ func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
-func _make_font() -> void:
-	var img := Image.create(96 * 4, 6, false, Image.FORMAT_RGBA8)
-	for ch in range(32, 128):
-		for r in 6:
-			var v := exe.u8(FONT + ch * 6 + r)
-			for b in 4:
-				if v & (0x80 >> b):
-					img.set_pixel((ch - 32) * 4 + b, r, WHITE)
-	_font = ImageTexture.create_from_image(img)
-
-
-## The small printer: 4 pixels a character. Returns where it ended.
-func _text(x: float, y: float, s: String, c: Color, shadow := true) -> float:
-	if _font == null:
-		return x
-	for pass_no in ([0, 1] if shadow else [1]):
-		var at := x
-		for i in s.length():
-			var ch := s.unicode_at(i)
-			if ch > 32 and ch < 128:
-				var src := Rect2((ch - 32) * 4, 0, 4, 6)
-				if pass_no == 0:
-					draw_texture_rect_region(_font, Rect2(at + 1, y + 1, 4, 6), src, Color(0, 0, 0, 0.7))
-				else:
-					draw_texture_rect_region(_font, Rect2(at, y, 4, 6), src, c)
-			at += 4
-	return x + s.length() * 4
-
-
-func _text_mid(y: float, s: String, c: Color) -> void:
-	_text(floorf(160 - s.length() * 2), y, s, c)
-
-
-func _frame(r: Rect2, c: Color) -> void:
-	draw_rect(r, BACK)
-	draw_rect(Rect2(r.position, Vector2(r.size.x, 1)), c)
-	draw_rect(Rect2(r.position + Vector2(0, r.size.y - 1), Vector2(r.size.x, 1)), c)
-	draw_rect(Rect2(r.position, Vector2(1, r.size.y)), c)
-	draw_rect(Rect2(r.position + Vector2(r.size.x - 1, 0), Vector2(1, r.size.y)), c)
-
-
-func _outline(r: Rect2, c: Color) -> void:
-	draw_rect(Rect2(r.position, Vector2(r.size.x, 1)), c)
-	draw_rect(Rect2(r.position.x, r.end.y - 1, r.size.x, 1), c)
-	draw_rect(Rect2(r.position, Vector2(1, r.size.y)), c)
-	draw_rect(Rect2(r.end.x - 1, r.position.y, 1, r.size.y), c)
-
-
 func _draw() -> void:
-	if exe == null:
-		return
-	if _font == null:
-		_make_font()
 	var line := Color(colour, 0.6)
 	# Over the world first.
 	for b in boxes:
 		var h: float = b[1]
-		_outline(Rect2(b[0] - Vector2(h, h), Vector2(h, h) * 2 + Vector2.ONE), b[2])
+		HudKit.corners(self, Rect2(b[0] - Vector2(h, h), Vector2(h, h) * 2.0), b[2])
 	if bomb != null:
-		var p: Vector2 = bomb
-		_outline(Rect2(p - Vector2(5, 3), Vector2(11, 7)), colour)
-		draw_rect(Rect2(p, Vector2.ONE), colour)
+		HudKit.corners(self, Rect2(bomb - Vector2(5.5, 3.5), Vector2(11, 7)), colour)
+		draw_circle(bomb, 0.7, colour, true, -1.0, true)
 	if not lead.is_empty():
-		var c := GREEN if aim_kind == AIM_ON else AMBER
+		var c := HudKit.GREEN if aim_kind == AIM_ON else AMBER
 		var d: Vector2 = lead[0] - lead[1]
 		if d.length() > 9.0:
-			draw_dashed_line(lead[1] + d.normalized() * 4.0, lead[0] - d.normalized() * 5.0, Color(c, 0.7), 0.75, 2.0)
-		draw_arc(lead[0], 5.0, 0.0, TAU, 24, Color(0, 0, 0, 0.6), 2.0)
-		draw_arc(lead[0], 5.0, 0.0, TAU, 24, c, 1.0)
+			draw_dashed_line(lead[1] + d.normalized() * 4.0, lead[0] - d.normalized() * 5.0, Color(c, 0.7), 0.6, 2.0)
+		HudKit.ring(self, lead[0], 5.0, c)
 	if not diamond.is_empty():
-		var at: Vector2 = diamond[0]
-		var line_at := PackedVector2Array([at + Vector2(0, -6), at + Vector2(6, 0), at + Vector2(0, 6), at + Vector2(-6, 0), at + Vector2(0, -6)])
-		draw_polyline(line_at, Color(0, 0, 0, 0.6), 2.0)
-		draw_polyline(line_at, diamond[1], 1.0)
-	var own_gun: bool = not gun.is_empty() and gun[2]
-	if not gun.is_empty():
-		var at: Vector2 = gun[0].round()
-		var c := (GREEN if aim_kind == AIM_ON else colour) if own_gun else Color(1, 1, 1, 0.6)
-		if not own_gun:  # only where it points: a short bar each side
-			draw_rect(Rect2(at + Vector2(-6, 0), Vector2(4, 1)), c)
-			draw_rect(Rect2(at + Vector2(3, 0), Vector2(4, 1)), c)
-		if gun[1]:  # higher than the picture goes
-			for i in 3:
-				draw_rect(Rect2(at + Vector2(-i - 1, i - 12), Vector2.ONE), c)
-				draw_rect(Rect2(at + Vector2(i + 1, i - 12), Vector2.ONE), c)
-			draw_rect(Rect2(at + Vector2(0, -13), Vector2.ONE), c)
-	if land_text != "" and aim != null:  # where the shells come down
-		var p: Vector2 = aim.round()
-		var c := GREEN if aim_kind == AIM_ON else colour
-		_outline(Rect2(p - Vector2(5, 2), Vector2(11, 5)), c)
-		_text(p.x + 9, p.y - 2, land_text, GREEN if aim_kind == AIM_ON else WHITE)
-	if aim != null or own_gun:
-		var at: Vector2 = (gun[0] if own_gun else aim).round()
-		var c := Color(1, 1, 1, 0.45) if aim_kind == AIM_NOSE else (GREEN if aim_kind == AIM_ON else colour)
-		for part in [Rect2(-7, 0, 5, 1), Rect2(3, 0, 5, 1), Rect2(0, -7, 1, 5), Rect2(0, 3, 1, 5), Rect2(0, 0, 1, 1)]:
-			var r := Rect2(at + part.position, part.size)
-			if aim_kind != AIM_NOSE:
-				draw_rect(Rect2(r.position + Vector2.ONE, r.size), Color(0, 0, 0, 0.6))
-			draw_rect(r, c)
+		HudKit.diamond(self, diamond[0], 6.0, diamond[1])
+	_aim()
+	HudKit.labels(self, labels, Rect2(6, 26, 308, 112), sight)
 	if arrow != null:
 		var d: Vector2 = arrow
 		var half := EDGE.size / 2
 		var k := minf(half.x / maxf(absf(d.x), 0.001), half.y / maxf(absf(d.y), 0.001))
 		var p := EDGE.get_center() + d * k
 		var n := Vector2(-d.y, d.x)
-		draw_colored_polygon(PackedVector2Array([p + d * 6, p - d * 3 + n * 4, p - d * 3 - n * 4]), RED if locked else GREEN)
-	# The radar.
-	_frame(RADAR, line)
-	var mid := RADAR.get_center()
-	draw_rect(Rect2(mid.x, RADAR.position.y + 1, 1, RADAR.size.y - 2), Color(colour, 0.18))
-	draw_rect(Rect2(RADAR.position.x + 1, mid.y, RADAR.size.x - 2, 1), Color(colour, 0.18))
-	for d in dots:
-		var p: Vector2 = mid + d[0] * (RADAR.size / 2 - Vector2(2, 2))
-		if d.size() > 2 and d[2]:  # port, two players: the other player's blip (Cockpit.PARTNER_BLIP)
-			draw_rect(Rect2(p.floor(), Vector2(1, 1)), d[1])
-			for o in Cockpit.PARTNER_BLIP[Cockpit.blip_phase()]:
-				var q := Rect2(p.floor() + Vector2(o), Vector2(1, 1))
-				if RADAR.encloses(q):
-					draw_rect(q, d[1])
-			continue
-		draw_rect(Rect2(p.floor(), Vector2(2, 2)), d[1])
-	draw_rect(Rect2(mid.x, mid.y - 2, 1, 4), WHITE)
-	draw_rect(Rect2(mid.x - 1, mid.y, 3, 1), WHITE)
-	_text(RADAR.position.x + 2, RADAR.position.y + 2, radar_range, colour, false)
+		draw_colored_polygon(PackedVector2Array([p + d * 6, p - d * 3 + n * 4, p - d * 3 - n * 4]), HudKit.RED if locked else HudKit.GREEN)
+	# The radar, its reach and how many of theirs are in it.
+	if not scope.is_empty():
+		RadarScope.draw(self, RADAR_AT, RADAR_R, scope, colour)
+		if not scope["blank"]:
+			HudKit.text(self, RADAR_AT + Vector2(-RADAR_R, RADAR_R - 3), radar_range, colour, HudKit.SMALL)
+			var n: int = scope["count"]
+			HudKit.text(self, RADAR_AT + Vector2(RADAR_R + 1, RADAR_R - 3), "%d ENEMY" % n if n > 0 else "", RadarScope.ENEMY, HudKit.SMALL)
 	# The dials as bars, the lights over them.
-	_frame(BARS, line)
-	var y := BARS.position.y + 4
+	draw_rect(BARS, BACK)
+	var y := BARS.position.y + 2.0
 	for b in bars:
 		var low: bool = b[1] >= 0.0 and b[1] < b[2]
 		var c: Color = AMBER if low else colour
-		_text(BARS.position.x + 4, y, b[0], c, false)
-		var r := Rect2(BARS.position.x + 24, y, 40, 5)
+		HudKit.text(self, Vector2(BARS.position.x + 3, y), b[0], c, HudKit.SMALL)
+		var r := Rect2(BARS.position.x + 27, y + 1.5, 42, 4)
 		draw_rect(r, Color(0, 0, 0, 0.5))
-		draw_rect(Rect2(r.position, Vector2(roundf(r.size.x * clampf(absf(b[1]), 0, 1)), r.size.y)), AMBER if b[1] < 0.0 else c)
-		y += 10
-	var x := BARS.position.x + 2
-	for l in lights:
-		_text(x, BARS.position.y - 8, l[0], l[2] if l[1] else DIM, l[1])
-		x += l[0].length() * 4 + 5
-	# The weapon and the decoys, along the bottom between the two.
-	_text_mid(178, weapon if weapon != "" else "NO WEAPON ARMED", (RED if locked else (AMBER if weapon_out else colour)) if weapon != "" else Color(colour, 0.5))
-	_text_mid(170, "LOCKED" if locked else target_text, RED if locked else GREEN)
-	if locked:
-		_text_mid(162, target_text, GREEN)
-	_text(BARS.position.x - 46, BARS.end.y - 6, "FLARES %d" % decoys, colour if decoys > 0 else DIM)
+		draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(absf(b[1]), 0, 1), r.size.y)), AMBER if b[1] < 0.0 else c)
+		draw_rect(r, Color(c, 0.6), false, 0.4)
+		y += 9.0
+	var x := BARS.end.x
+	for i in range(lights.size() - 1, -1, -1):
+		var l: Array = lights[i]
+		HudKit.text(self, Vector2(x, BARS.position.y - 8), l[0], l[2] if l[1] else DIM, HudKit.SMALL, 1.0)
+		x -= HudKit.width(l[0], HudKit.SMALL) + 4.0
+	# The weapon, the target and the decoys, along the bottom between the two.
+	HudKit.text(self, Vector2(160, 176), weapon if weapon != "" else "NO WEAPON ARMED", (HudKit.RED if locked else (AMBER if weapon_out else colour)) if weapon != "" else Color(colour, 0.6), HudKit.BIG, 0.5)
+	HudKit.text(self, Vector2(160, 167), ("LOCKED  " if locked else "") + target_text, HudKit.RED if locked else HudKit.GREEN, HudKit.NORMAL, 0.5)
+	HudKit.text(self, Vector2(BARS.position.x - 5, 177), "FLARES %d" % decoys, colour if decoys > 0 else DIM, HudKit.SMALL, 1.0)
+	HudKit.text(self, Vector2(160, 188), speed_text, WHITE, HudKit.NORMAL, 0.5)
+	HudKit.text(self, Vector2(4, 2), view_name, Color(1, 1, 1, 0.7), HudKit.SMALL)
 	if waypoint_text != "":
-		_text(6, 12, waypoint_text, WHITE)
-	if note != "":
-		_text_mid(40, note, colour)
+		HudKit.text(self, Vector2(4, 10), waypoint_text, WHITE, HudKit.NORMAL)
+	HudKit.text(self, Vector2(160, 1), messages[0], WHITE, HudKit.NORMAL, 0.5)
+	HudKit.text(self, Vector2(160, 26), messages[1], WHITE, HudKit.BIG, 0.5)
+	HudKit.text(self, Vector2(160, 46), note, colour, HudKit.BIG, 0.5)
 	# The payload or the teleports.
-	var ly := 40.0
 	if not list.is_empty():
-		var wide := 0
+		var wide := 0.0
 		for e in list:
-			wide = maxi(wide, e[0].length())
-		draw_rect(Rect2(4, ly - 3, wide * 4 + 8, list.size() * 7 + 4), BACK)
-	for e in list:
-		if e[2]:
-			draw_rect(Rect2(4, ly - 1, 2, 6), WHITE)
-		_text(8, ly, e[0], e[1], false)
-		ly += 7
+			wide = maxf(wide, HudKit.width(e[0]))
+		var ly := 36.0
+		draw_rect(Rect2(4, ly - 2, wide + 10, list.size() * 8 + 4), BACK)
+		for e in list:
+			if e[2]:
+				draw_rect(Rect2(5, ly, 1.5, 7), WHITE)
+			HudKit.text(self, Vector2(9, ly), e[0], e[1])
+			ly += 8.0
+
+
+## The cross where the shots go, a gun's own mark, where shells come down.
+func _aim() -> void:
+	var own_gun: bool = not gun.is_empty() and gun[2]
+	if not gun.is_empty():
+		var at: Vector2 = gun[0]
+		var c := (HudKit.GREEN if aim_kind == AIM_ON else colour) if own_gun else Color(1, 1, 1, 0.75)
+		if not own_gun:  # only where it points: a short bar each side
+			HudKit.line(self, at + Vector2(-6.5, 0), at + Vector2(-2.5, 0), c)
+			HudKit.line(self, at + Vector2(2.5, 0), at + Vector2(6.5, 0), c)
+		if gun[1]:  # higher than the picture goes
+			HudKit.line(self, at + Vector2(-3.5, -9), at + Vector2(0, -12.5), c)
+			HudKit.line(self, at + Vector2(3.5, -9), at + Vector2(0, -12.5), c)
+	if land_text != "" and aim != null:  # where the shells come down
+		var c := HudKit.GREEN if aim_kind == AIM_ON else colour
+		HudKit.corners(self, Rect2(aim - Vector2(5.5, 2.5), Vector2(11, 5)), c)
+		HudKit.text(self, aim + Vector2(8, -3.5), land_text, HudKit.GREEN if aim_kind == AIM_ON else WHITE, HudKit.SMALL)
+	if aim != null or own_gun:
+		var at: Vector2 = gun[0] if own_gun else aim
+		var c := Color(1, 1, 1, 0.5) if aim_kind == AIM_NOSE else (HudKit.GREEN if aim_kind == AIM_ON else colour)
+		for v in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+			HudKit.line(self, at + v * 2.5, at + v * 7.5, c)
+		draw_circle(at, 0.6, c, true, -1.0, true)

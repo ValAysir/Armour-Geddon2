@@ -1670,6 +1670,13 @@ found changes nothing.
   straight into a vehicle (actions 37-42, 0x16E1A..), Esc to OPS (action 50, 0xC0E2), P, C, F7-F10; no
   H, M or cockpit keys.
 
+### The structures' names (0x279A8)
+
+A table of 55 words, offsets from its own start, to names (a length byte, then the letters) by the structure's class:
+0 OUR BASE, 1 CAPTURED BUILDING ... 17 ENEMY BUILDING, 20 ENEMY FACTORY, 29 ENEMY HQ ... 54 BOOBY TRAP; empty for 6-9, 16
+and 22-25. From class 47 up it is one short of the classes the map uses (the gun pits of class 50 are at 49, the booby
+traps, 55, at 54), judged by the shapes that stand there. No code found that reads it; the port's names do (names.gd).
+
 ### The HUD (0x13072, every frame of the cockpit view)
 
 After the world and its ground marks, while +$18 is 0 (0x13070 set at 0x12F8E): the speed figure (0x12C06),

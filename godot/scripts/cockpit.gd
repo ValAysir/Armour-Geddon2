@@ -175,6 +175,7 @@ const BOX_WHITE := Color(1, 1, 1)
 const BOX_GREEN := Color(0.3, 1, 0.3)
 const BOX_RED := Color(1, 0.25, 0.25)
 var modern_targeting := false
+var sharp := false  # port: the glass and its texts are drawn finely elsewhere (HudKit)
 var target_boxes: Array = []
 var lock_diamond: Array = []
 ## [place, the sight is on it, the target's place or null, the place to a fraction]: put the sight here to hit.
@@ -470,9 +471,12 @@ func sight_image(pal: PackedColorArray, text: GameText, in_cockpit := true) -> I
 		# 0x1BE5C at 0x130FA): the canopy frame hides what lies under it.
 		img = Image.create(320, WINDOW_H, false, Image.FORMAT_RGBA8)
 		_dots(img, pal)
-		_hud(img, c, text)
+		if not sharp:
+			_hud(img, c, text)
 		img.blend_rect(_overlay_img, Rect2i(0, 0, 320, WINDOW_H), Vector2i.ZERO)
-		if bomb_point != null:
+		if sharp:
+			pass  # port: target_marks.gd draws it
+		elif bomb_point != null:
 			_bomb_sight(img, bomb_point, c, pal[31])
 		else:
 			if box_shown and not modern_targeting:
@@ -486,7 +490,7 @@ func sight_image(pal: PackedColorArray, text: GameText, in_cockpit := true) -> I
 		if nose_sight:
 			_nose_sight(img)
 	var texts: Array[PackedByteArray] = []
-	if in_cockpit and waypoint != 0:
+	if in_cockpit and waypoint != 0 and not sharp:
 		var t := PackedByteArray(waypoint_code)
 		var n := absi(waypoint)
 		t.append_array([0x1E, 0xFF, 0x01 if n < 6 else 0x56, 0x57, 0x50, (0x30 if n < 6 else 0x2B) + n, 0x0C])
@@ -498,7 +502,7 @@ func sight_image(pal: PackedColorArray, text: GameText, in_cockpit := true) -> I
 	# The two message channels (0x4E5C / 0x4E4A, printed while their counters
 	# run): the vehicle's own messages and the game's.
 	for k in 2:
-		if message_frames[k] >= 0 and not message[k].is_empty():
+		if message_frames[k] >= 0 and not message[k].is_empty() and not sharp:
 			# The channel's header (0x4C49 / 0x4D2D: 0x1C x y, 0x1E 0xFF), set per
 			# cockpit (0x33C8) or for the full screen (0x131B8), then the text with
 			# its own indent codes.

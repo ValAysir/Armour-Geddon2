@@ -214,6 +214,22 @@ what changed. On the guest world_pass only takes the next of those (Net.guest_pa
 - Raise Net.PROTOCOL when what is sent changes.
 - Not tried on real routers: opening the port (UPnP).
 
+## The sharp HUD (23 December 2026)
+
+HudKit (hud_kit.gd) draws text and lines as shapes in the 320 x 200 layout, which the window's scaling makes as fine as
+the screen; the font is Share Tech (godot/fonts, OFL: its licence is exported with it). Design in
+docs/superpowers/specs/2026-12-23-hud-design.md.
+
+- Cockpit.sharp (set each pass by World viewer) leaves the glass, the messages and the view's name out of the game's
+  picture; external_hud.gd (view 5) or target_marks.gd (`_glass_frame`, the modern look's cockpit) draws them instead.
+- RadarScope: one Kind per shape, its order is which lies on top. `_radar_contacts` says what is there. T and the
+  automatic targeting still go by the cockpit's own `_radar`, so what can be picked has not changed.
+- Its distances go out as the 0.65th power (CLOSE). Its reach in figures is in the same metres as the target's range,
+  so the cockpit's ".5KM" is 1.2 KM there: the game's own two scales do not agree.
+- Names.structure keeps quiet about booby traps and minefields, and the radar shows those as plain buildings.
+- A unit's health is against the most hits it has been seen with (the record holds no maximum).
+- Test: `shot_hud2.gd` (headless for the checks; under xvfb, `-- cockpit_plane` etc. for single pictures).
+
 ## Things known to be approximate or open
 
 Listed per topic in `FORMATS.md`. The main ones: the jetheli's and recon unit's forces still go to the

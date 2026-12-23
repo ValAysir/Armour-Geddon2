@@ -154,7 +154,7 @@ func _init() -> void:
 	var h = w.external_hud
 	var c: Cockpit = w.cockpit
 	_say("shown in view 5", h.visible)
-	_say("radar: %d dots, %d listed" % [h.dots.size(), c.targets.size() - 1], h.dots.size() >= 2)
+	_say("radar: %d contacts, %d listed" % [h.scope["contacts"].size(), c.targets.size() - 1], h.scope["contacts"].size() >= 2)
 	_say("picked: %s; weapon %s" % [h.target_text, h.weapon], c.target == u and h.weapon != "")
 	await _save("fighter")
 	var n := 0

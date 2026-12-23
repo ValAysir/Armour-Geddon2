@@ -1382,10 +1382,6 @@ func _compass_frame() -> void:
 # cockpit, looking down the nose. The boxes and the bombs' landing place are
 # put where they are in this view's own picture, every display frame.
 const EXTERNAL_HUD_VIEWS := [Views.EXTERNAL_1]
-## The radar's dots there, in the compass strip's colours: the panel's own are made for its dark screen.
-const EXTERNAL_DOTS := {Cockpit.DOT_OURS: Color8(80, 255, 80), Cockpit.DOT_PARTNER: Color8(255, 255, 255), Cockpit.DOT_ENEMY: Color8(255, 60, 60),
-	Cockpit.DOT_OUR_SHOT: Color8(255, 255, 255), Cockpit.DOT_ENEMY_SHOT: Color8(255, 230, 60), Cockpit.DOT_STRUCTURE: Color8(255, 150, 40),
-	Cockpit.DOT_46: Color8(80, 210, 255), Cockpit.DOT_51: Color8(200, 120, 255)}
 var external_hud := preload("res://scripts/external_hud.gd").new()
 var _hud_throttle := 0
 
@@ -1411,12 +1407,16 @@ func _external_hud_frame() -> void:
 	var c := cockpit
 	var p := combat.player
 	h.colour = c.hud_colour if c.hud_colour != null else Color8(255, 80, 80)
-	var mid := Vector2(c.radar_centre)
-	h.dots = c.dots.filter(func(d): return d.size() < 4).map(func(d): return [(Vector2(d[0], d[1]) - Vector2(c.radar_at) - mid) / mid,
-		EXTERNAL_DOTS.get(d[2], Color(1, 1, 1)), d[2] == Cockpit.DOT_PARTNER])
-	h.radar_range = Cockpit.RANGE_TEXT[c.range_step - Cockpit.RANGE_MIN].strip_edges() + "KM"
-	h.bars = [["THR", _hud_throttle / 1024.0, -1.0], ["FUEL", (fuel.dial() if fuel != null else 0x400) / 1024.0, 0.2],
-		["CHRG", float(p.power) / maxf(p.power_max, 1), -1.0], ["SHLD", float(p.shields) / Combat.SHIELD_MAX, 0.3]]
+	h.scope = _radar_contacts()
+	h.radar_range = HudKit.distance(h.scope["reach"])
+	h.speed_text = "%d MPH    HEADING %03d" % [(p.speed * 0x2BF2) >> 16, (((-p.heading) & 0x7FF) * 45) >> 8]
+	if p.aircraft:
+		h.speed_text += "    %d FT" % ((maxi(-p.y, 0) / 33) & 0xFFFF)
+	h.view_name = "EXTERNAL VIEW 1"
+	for k in 2:
+		h.messages[k] = HudKit.plain(c.message[k]) if c.message_frames[k] >= 0 else ""
+	h.bars = [["SPEED", _hud_throttle / 1024.0, -1.0], ["FUEL", (fuel.dial() if fuel != null else 0x400) / 1024.0, 0.2],
+		["CHARGE", float(p.power) / maxf(p.power_max, 1), -1.0], ["SHIELD", float(p.shields) / Combat.SHIELD_MAX, 0.3]]
 	var amber := Color(1, 0.72, 0.2)
 	var green := Color(0.3, 1, 0.3)
 	h.lights = []
@@ -1444,12 +1444,7 @@ func _external_hud_frame() -> void:
 			_external_box(t, Cockpit.BOX_WHITE)
 	if c.target != null and _target_alive(c.target):
 		var t = c.target
-		var name := "BUILDING"
-		if t is Combat.Body:
-			name = combat._unit_name(t) if combat.units.has(t) else "OUR VEHICLE"
-		elif not (t is WorldMap.Structure):
-			name = "OUR VEHICLE"
-		h.target_text = "%s  %d M" % [name, maxi(absi(sim.x - t.x), absi(sim.z - t.z)) >> 7]
+		h.target_text = "%s   %s" % [_name_of(t), HudKit.distance(maxi(absi(sim.x - t.x), absi(sim.z - t.z)))]
 		if not _external_box(t, Cockpit.BOX_RED if h.locked else Cockpit.BOX_GREEN):
 			var l := camera.global_transform.affine_inverse() * _drawn_pos(t)
 			var d := Vector2(l.x, -l.y)
@@ -1500,10 +1495,12 @@ func _external_hud_frame() -> void:
 			for b in h.boxes:
 				if b[2] == Cockpit.BOX_GREEN and absf(h.aim.x - b[0].x) <= b[1] and absf(h.aim.y - b[0].y) <= b[1]:
 					h.aim_kind = h.AIM_ON
+	h.sight = h.gun[0] if not h.gun.is_empty() and h.gun[2] else (h.aim if h.aim != null else Vector2(160, 100))
+	h.labels = _name_labels(_on_screen, h.sight)
 	h.waypoint_text = ""
 	if c.waypoint != 0:
 		h.waypoint_text = "%s%d  %s" % ["WP" if c.waypoint < 6 else "VWP", c.waypoint if c.waypoint < 6 else c.waypoint - 5,
-			"- -" if c.waypoint_range > 0xFDE8 else "%d M" % c.waypoint_range]
+			"- -" if c.waypoint_range > 0xFDE8 else HudKit.distance(c.waypoint_range << 7)]
 	h.note = c.hud_note if c.hud_note_frames >= 0 and not (c.hud_note_frames < 8 and (c.hud_note_frames & 2) != 0) else ""
 	h.list = _external_list()
 	h.queue_redraw()
@@ -1729,6 +1726,7 @@ func _marks_frame() -> void:
 		at += Vector2(8, 7.5)
 		var on = _in_window(_drawn_pos(c.target))
 		marks.diamond = [on if c.locked and on != null else at, c.lock_diamond[1]]
+	_glass_frame()
 	marks.queue_redraw()
 
 
@@ -1746,6 +1744,207 @@ func _sel_turret() -> bool:
 	var hp: Array = Game.strategy.hardpoints(p.design)
 	var k: int = p.slots[p.sel][4]
 	return k >= 0 and k < hp.size() and (hp[k][3] & 1) != 0
+
+
+# --- Port: names and the external view's radar ---------------------------------------
+
+const NAME_REACH := 400000.0  # game units (3.1 km): nothing further is named
+const SITE_REACH := 200000.0  # buildings
+const SMALL_REACH := 80000.0  # the small things, a dot beyond this
+const SMALL_KINDS := [RadarScope.Kind.DRUM, RadarScope.Kind.STORAGE, RadarScope.Kind.BUILDING, RadarScope.Kind.OTHER]
+const NAME_NEAR := 58.0  # how near the sight on the screen, in the 320 x 200 layout
+const NAMES_AT_ONCE := 3
+var _health_seen := {}  # a computer vehicle's record -> [its state's kind, the most hits it has had left]
+var _radar_blank := false
+
+
+func _name_of(t) -> String:
+	if t is WorldMap.Structure:
+		return Names.structure(exe, t)
+	if t is Combat.Body and combat.units.has(t):
+		return Names.unit(exe, combat, t)
+	for k in strategy.slots.size():
+		var v: Strategy.VehicleSlot = strategy.slots[k]
+		if v.design >= 0 and (is_same(t, v.sim) or is_same(t, combat.players[k])):
+			return Net.partner if Net.taken(k) and Net.partner != "" else "%s %d" % [strategy.items[v.design].name.to_upper(), k + 1]
+	return "OUR VEHICLE"
+
+
+## 0..1, or -1 for what has none to show.
+func _health_of(t) -> float:
+	if t is WorldMap.Structure:
+		return clampf(float(t.health + 1) / (t.health_max + 1), 0.0, 1.0) if t.health_max > 0 else -1.0
+	if t is Combat.Body and combat.units.has(t):
+		if t.state == Combat.S_TURRET:
+			return -1.0  # the first hit destroys it
+		var kind: String = combat.enemy._kind_name(t)
+		var seen: Array = _health_seen.get(t, ["", 0])
+		if seen[0] != kind or t.hp > seen[1]:
+			seen = [kind, maxi(t.hp, 0)]
+			_health_seen[t] = seen
+		return clampf(float(t.hp + 1) / (seen[1] + 1), 0.0, 1.0)
+	return -1.0
+
+
+## The names to show (HudKit.labels): the chosen target's, then what is
+## nearest `sight` on the screen. `where` puts a place (Godot space) on it, or
+## gives null.
+func _name_labels(where: Callable, sight: Vector2) -> Array:
+	var p := combat.player
+	var target = cockpit.target if cockpit.target != null and _target_alive(cockpit.target) else null
+	var found := []
+	var look := func(t, top: Vector3, x: float, z: float, colour: Color, less: float) -> void:
+		var d := maxf(absf(x - p.x), absf(z - p.z))
+		var chosen := is_same(t, target)
+		if d > NAME_REACH and not chosen:
+			return
+		var on = where.call(top)
+		if on == null or not Rect2(0, 0, 320, 200).has_point(on):
+			return
+		var off: float = on.distance_to(sight)
+		if off > NAME_NEAR and not chosen:
+			return
+		var name := _name_of(t)
+		if name != "":
+			found.append([-1.0 if chosen else off + less, [on, name, HudKit.distance(d), colour, chosen, _health_of(t) if chosen else -1.0]])
+	for u in combat.units:
+		if u.active and not u.destroyed and u.state != Combat.S_WRECK:
+			look.call(u, _drawn_pos(u) + Vector3.UP * u.size * WorldMap.GODOT_SCALE, u.x, u.z, RadarScope.ENEMY, 0.0)
+	for k in strategy.slots.size():
+		var v: Strategy.VehicleSlot = strategy.slots[k]
+		if v.sim != null and v.deployed and v.design >= 0 and v.wreck == null and not (k == slot and driving):
+			look.call(v.sim, _slot_at(k).origin + Vector3.UP * 200.0 * WorldMap.GODOT_SCALE, v.sim.x, v.sim.z, RadarScope.WHITE if Net.taken(k) else RadarScope.OURS, 0.0)
+	for st in map.structures:
+		if absi(st.x - p.x) > SITE_REACH or absi(st.z - p.z) > SITE_REACH or st.dead or st.cls < 0:
+			if not is_same(st, target):
+				continue
+		var kind: int = RadarScope.BY_CLASS.get(st.cls, RadarScope.Kind.OTHER)
+		if kind in SMALL_KINDS and maxf(absf(st.x - p.x), absf(st.z - p.z)) > SMALL_REACH and not is_same(st, target):
+			continue
+		look.call(st, Vector3(st.x, minf(-2.0 * st.y, 6000.0), -st.z) * WorldMap.GODOT_SCALE, st.x, st.z, RadarScope.colour_of(kind, st.cls), 12.0)
+	found.sort_custom(func(a, b): return a[0] < b[0])
+	return found.slice(0, NAMES_AT_ONCE).map(func(f): return f[1])
+
+
+## What the external view's radar shows (RadarScope.draw), as things are drawn
+## this display frame. Its reach follows the radar range keys (I, O, K).
+func _radar_contacts() -> Dictionary:
+	var K := RadarScope.Kind
+	var c := cockpit
+	var reach := float(c.radar_centre.y << (c.range_step + 1))
+	var me := vehicle_node.global_position / WorldMap.GODOT_SCALE
+	var ahead := -vehicle_node.global_transform.basis.z
+	ahead = Vector3(ahead.x, 0, ahead.z).normalized()
+	var right := Vector3(-ahead.z, 0, ahead.x)
+	var target = c.target
+	var out := []
+	var add := func(kind: int, at: Vector3, facing, colour: Color, t) -> void:
+		var d := at - me
+		var place := Vector2(d.dot(right), d.dot(ahead))
+		if place.length() > reach * 2.5 and not is_same(t, target) and kind != K.PARTNER and kind != K.WAYPOINT:
+			return
+		var h = atan2(facing.dot(right), facing.dot(ahead)) if facing != null else null
+		out.append([kind, place, h, colour, t != null and is_same(t, target)])
+	var godot := func(v: Vector3) -> Vector3: return Vector3(v.x, -v.y, -v.z)
+	for st in map.structures:
+		if absf(st.x - me.x) > reach or absf(-st.z - me.z) > reach or st.dead or st.cls < 0:
+			if not is_same(st, target):
+				continue
+		var kind: int = K.BUILDING if st.cls in [Names.BOOBY_TRAP, Names.MINEFIELD] else RadarScope.BY_CLASS.get(st.cls, K.OTHER)
+		add.call(kind, Vector3(st.x, 0, -st.z), null, RadarScope.colour_of(kind, st.cls), st)
+	for pod in strategy.pods:
+		if pod.state >= 0:
+			add.call(K.TELEPORT, Vector3(pod.x, 0, -pod.z), null, RadarScope.VIOLET, pod)
+	for pod in strategy.fuel_pods:
+		if pod.state >= 0:
+			add.call(K.FUEL_POD, Vector3(pod.x, 0, -pod.z), null, RadarScope.BLUE, pod)
+	for k in strategy.slots.size():
+		var v: Strategy.VehicleSlot = strategy.slots[k]
+		if v.sim == null or not v.deployed or v.design < 0 or v.wreck != null or (k == slot and driving):
+			continue
+		var at := _slot_at(k)
+		var kind: int = K.PARTNER if Net.taken(k) else (K.OUR_AIR if v.design >= 5 else K.OUR_GROUND)
+		add.call(kind, at.origin / WorldMap.GODOT_SCALE, -at.basis.z, RadarScope.WHITE if kind == K.PARTNER else RadarScope.OURS, v.sim)
+	var count := 0
+	for i in combat.units.size():
+		var u := combat.units[i]
+		if not u.active or u.destroyed or u.state == Combat.S_WRECK:
+			continue
+		var at := _unit_at(i)
+		var kind: int = {"tank": K.TANK, "hover craft": K.HOVER, "patrol": K.HOVER, "cruise missile": K.CRUISE}.get(combat.enemy._kind_name(u), K.AIRCRAFT)
+		if u.state == Combat.S_TURRET:
+			kind = K.LIVE_TURRET
+		var place := at.origin / WorldMap.GODOT_SCALE
+		add.call(kind, place, -at.basis.z, RadarScope.INCOMING if kind == K.CRUISE else (RadarScope.DEFENCE if kind == K.LIVE_TURRET else RadarScope.ENEMY), u)
+		if Vector2(place.x - me.x, place.z - me.z).length() <= reach:
+			count += 1
+	for i in combat.shots.size():
+		var s := combat.shots[i]
+		if s.state < 0 or Combat.BOOMS.has(s.state):
+			continue
+		var theirs: bool = i >= Combat.PLAYER_POOL
+		var missile: bool = s.state in [Combat.S_MISSILE, Combat.S_ROCKET, Combat.S_MINI_ROCKET]
+		add.call((K.MISSILE if theirs else K.OUR_MISSILE) if missile else (K.SHOT if theirs else K.OUR_SHOT), _shot_at(i) / WorldMap.GODOT_SCALE,
+			godot.call(s.fwd), RadarScope.INCOMING if theirs else RadarScope.OUTGOING, s)
+	var sim = plane if plane != null else vehicle
+	if sim.target != 0:
+		add.call(K.WAYPOINT, Vector3(sim.target_x, 0, -sim.target_z), null, RadarScope.WHITE, null)
+	var view := -camera.global_transform.basis.z
+	var turn := atan2(view.dot(right), view.dot(ahead))
+	var half := atan(160.0 / Cockpit.VIEW_FOCAL)
+	return {"reach": reach, "contacts": out, "north": atan2(-right.z, -ahead.z), "fov": [turn - half, turn + half], "count": count, "blank": _radar_blank}
+
+
+var glass_shown := false  # tests: in the original look too
+
+
+func _glass_sharp() -> bool:
+	return (Display.lit or glass_shown) and views.kind == Views.COCKPIT and not watching
+
+
+## The cockpit's glass in the modern look (target_marks.gd), in place of the
+## game's pixels: the speed, an aircraft's height, the weapon and its sight,
+## the messages, the waypoint, the names.
+func _glass_frame() -> void:
+	var c := cockpit
+	var p := combat.player
+	var col: Color = c.hud_colour if c.hud_colour != null else Color8(255, 80, 80)
+	marks.texts = []
+	marks.sight = {}
+	marks.tape = {}
+	marks.bomb = []
+	marks.labels = []
+	if not _glass_sharp():
+		return
+	var put := func(at: Vector2, s: String, colour: Color, size := HudKit.NORMAL, align := 0.0) -> void:
+		marks.texts.append([at, s, colour, size, align])
+	if c.speed_at >= 0:
+		put.call(Vector2((c.speed_at % 40) * 8 + 16, c.speed_at / 40 - 1), "%d" % ((p.speed * 0x2BF2) >> 16), col, HudKit.BIG, 1.0)
+	if c.ladder_at >= 0:
+		var feet := maxi(-p.y, 0) / 33.0
+		marks.tape = {"at": Vector2((c.ladder_at % 40) * 8 + 9, c.ladder_at / 40 + 24), "height": feet, "colour": col}
+		put.call(Vector2((c.height_at % 40) * 8 + 20, c.height_at / 40 - 1), "%d" % int(feet), col, HudKit.NORMAL, 1.0)
+	var kind := -1
+	var at := Vector2(160, 54.5)
+	if c.hud_item >= 0:
+		kind = p.slots[p.sel][1]
+		if c.hud_turret:
+			at.y += _gun_now() / 2.0
+		put.call(Vector2(160, c.name_at.y - 1), _item_name(c.hud_item).strip_edges() + ("" if kind == Combat.W.LASER else "  %d" % maxi(p.slots[p.sel][2], 0)), col, HudKit.NORMAL, 0.5)
+	if c.bomb_point != null:
+		marks.bomb = [Vector2(159.5, 55.5), Vector2(c.bomb_point), col]
+	elif views.look == 0:
+		marks.sight = {"at": at, "kind": kind, "colour": Color(col, 0.9)}
+	if c.hud_note_frames >= 0 and not (c.hud_note_frames < 8 and (c.hud_note_frames & 2) != 0):
+		put.call(Vector2(160, c.name_at.y - 11), c.hud_note, col, HudKit.BIG, 0.5)
+	for k in 2:
+		if c.message_frames[k] >= 0:
+			put.call(Vector2(160, 14 + 10 * k), HudKit.plain(c.message[k]), HudKit.WHITE, HudKit.NORMAL, 0.5)
+	if c.waypoint != 0:
+		put.call(Vector2(40, 30), "%s%d  %s" % ["WP" if absi(c.waypoint) < 6 else "VWP", absi(c.waypoint) if absi(c.waypoint) < 6 else absi(c.waypoint) - 5,
+			"- -" if c.waypoint_range > 0xFDE8 else HudKit.distance(c.waypoint_range << 7)], col)
+	marks.centre = at
+	marks.labels = _name_labels(_in_window, at)
 
 
 ## A box over `t` in the external view; false when it is out of the picture.
@@ -2204,7 +2403,8 @@ func _radar() -> void:
 	var p := combat.player
 	var c := cockpit
 	c.radar_begin()
-	if p.scanner > 0 and (combat._rand() & 0xF) < ((p.scanner << 2) & 0xFF):
+	_radar_blank = p.scanner > 0 and (combat._rand() & 0xF) < ((p.scanner << 2) & 0xFF)
+	if _radar_blank:
 		return
 	# 0x1D986: the record groups of table 0x1DC80 in order: records 0-5 (our
 	# vehicles, listed when up a lift and not us) and 6-15 (the computer's),
@@ -3775,6 +3975,8 @@ func _sight() -> void:
 		if p.slots[p.sel][2] > 0:
 			c.hud_item = c.hud_sel_item
 		c.hud_turret = _sel_turret()
+	# Port: the sharp HUD: the external view 1 in both looks, the cockpit's glass in the modern one.
+	c.sharp = _external_hud_on() or _glass_sharp()
 	_instruments()
 	if text_printer == null:
 		text_printer = GameText.new(exe)
@@ -3911,7 +4113,7 @@ func _outside_texts(p: Combat.Body) -> void:
 	if watching:
 		return
 	c.extra_texts.clear()
-	if views.kind == Views.COCKPIT:
+	if views.kind == Views.COCKPIT or c.sharp:
 		return
 	var t := strategy.text_at(OUTSIDE_LINE)
 	Strategy._patch_word(t, 0x12870 - OUTSIDE_LINE, (p.speed * 0x2BF2) >> 16)
