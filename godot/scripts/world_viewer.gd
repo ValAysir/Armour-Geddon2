@@ -1505,7 +1505,7 @@ func _external_hud_frame() -> void:
 	h.labels = _name_labels(_on_screen, h.sight)
 	h.waypoint_text = ""
 	if c.waypoint != 0:
-		h.waypoint_text = "%s%d  %s" % ["WP" if c.waypoint < 6 else "VWP", c.waypoint if c.waypoint < 6 else c.waypoint - 5,
+		h.waypoint_text = "%s  %s" % [Strategy.waypoint_name(c.waypoint),
 			"- -" if c.waypoint_range > 0xFDE8 else HudKit.distance(c.waypoint_range << 7)]
 	h.note = c.hud_note if c.hud_note_frames >= 0 and not (c.hud_note_frames < 8 and (c.hud_note_frames & 2) != 0) else ""
 	h.list = _external_list()
@@ -1538,6 +1538,14 @@ const AIM_FAR := 60000.0  # game units
 var _gun_was := 0  # the driven vehicle's, at the last game frame
 var _slot_gun_was: Array = [0, 0, 0, 0, 0, 0]
 const GUN_TOP := 38.0  # the highest its mark goes in the 320 x 200 layout: below the compass strip
+
+
+## Port: only what has a turret can raise its gun: a hardpoint with bit 0 of its
+## mask (0x19CC2's table), which only the two tanks have. The others' lasers
+## fire level, where the vehicle points (shells fit turrets only).
+func _move_gun(by: int) -> void:
+	var p := combat.player
+	p.gun = clampi(p.gun + by, -280, 0) if Game.strategy.has_turret(p.design) else 0
 
 
 ## The driven vehicle's gun as drawn now.
@@ -1949,7 +1957,7 @@ func _glass_frame() -> void:
 		if c.message_frames[k] >= 0:
 			put.call(Vector2(160, 14 + 10 * k), HudKit.plain(c.message[k]), HudKit.WHITE, HudKit.NORMAL, 0.5)
 	if c.waypoint != 0:
-		put.call(Vector2(40, 30), "%s%d  %s" % ["WP" if absi(c.waypoint) < 6 else "VWP", absi(c.waypoint) if absi(c.waypoint) < 6 else absi(c.waypoint) - 5,
+		put.call(Vector2(40, 30), "%s  %s" % [Strategy.waypoint_name(c.waypoint),
 			"- -" if c.waypoint_range > 0xFDE8 else HudKit.distance(c.waypoint_range << 7)], col)
 	marks.centre = at
 	marks.labels = _name_labels(_in_window, at)
@@ -2495,7 +2503,7 @@ func _drive(delta: float) -> void:
 		else:
 			# Port: the mouse (right button held) adds to the stick sideways and
 			# moves the gun up and down (as Tab / Caps Lock do).
-			combat.player.gun = clampi(combat.player.gun + ms.y * MOUSE_GUN / 127, -280, 0)
+			_move_gun(ms.y * MOUSE_GUN / 127)
 			var st := combat.steer(combat.player, clampi(sx * 127 + ms.x + pad_x, -127, 127),
 				clampi(sy * 127 + pad_y, -127, 127))  # 0xFD36: a hit steering pulls
 			vehicle.throttle_max = combat.player.throttle_max
@@ -3199,11 +3207,11 @@ func _combat_frame() -> bool:
 		combat.sync_ground(vehicle)
 	var p := combat.player
 	if Input.is_key_pressed(KEY_TAB):
-		p.gun = maxi(p.gun - 8, -280)  # 0x20F36..0x20F5E
+		_move_gun(-8)  # 0x20F36..0x20F5E
 	if Input.is_key_pressed(KEY_CAPSLOCK):  # Ctrl in the game
-		p.gun = mini(p.gun + 8, 0)
+		_move_gun(8)
 	if plane == null:  # port: the pad's right stick moves the gun (up raises it)
-		p.gun = clampi(p.gun + _pad(JOY_AXIS_RIGHT_Y) * 8 / 127, -280, 0)
+		_move_gun(_pad(JOY_AXIS_RIGHT_Y) * 8 / 127)
 	_world_frame(Input.is_key_pressed(KEY_SPACE) or _mouse_fire or _pad_fire, decoy_pressed)
 	decoy_pressed = false
 	return p.destroyed
@@ -3502,7 +3510,7 @@ func _autopilot_text() -> String:
 	if v.target == 0:
 		return s
 	var d := maxi(absi(v.target_x - v.x), absi(v.target_z - v.z))
-	return s + "  autopilot: waypoint %d, %s %d m" % [absi(v.target),
+	return s + "  autopilot: %s, %s %d m" % [Strategy.waypoint_name(v.target),
 		"circling, off by" if v.target < 0 else "in", int(GameClock.metres(d))]
 
 
@@ -3517,9 +3525,10 @@ func _route_points() -> Array:
 	return [home]
 
 
-## Alt+A (0x20A6C): the next route point (1 = point 0, the base); after the
-## last, or once the current one has been reached, back to 1. A on its own
-## (Shift+A here) switches it off (0x20A14: +$1F = 0).
+## Alt+A (0x20A6C): the next route point. Port: the first is the first one
+## placed (the game: target 1, point 0, the base), a reached one goes on to the
+## next (the game: back to the start), and the base comes after the last. A on
+## its own (Shift+A here) switches it off (0x20A14: +$1F = 0).
 func _next_target(off: bool) -> void:
 	var v = plane if plane != null else vehicle
 	if off:
@@ -3529,7 +3538,8 @@ func _next_target(off: bool) -> void:
 			strategy.slot_keep(slot)
 		return
 	var pts := _route_points()
-	var n: int = v.target + 1 if v.target > 0 else 1
+	var at := absi(v.target)
+	var n: int = at + 1 if at >= 1 and at <= 5 else 2
 	if n > pts.size():
 		n = 1
 	var w: Vector2i = pts[n - 1]
@@ -3537,7 +3547,7 @@ func _next_target(off: bool) -> void:
 		plane.set_target(w.x, w.y, n)
 	else:
 		vehicle.set_target(n, w.x, w.y)
-	_msg(0, "AUTO PILOT: WAYPOINT %d" % n)
+	_msg(0, "AUTO PILOT: HOME BASE" if n == 1 else "AUTO PILOT: WAYPOINT %d" % (n - 1))
 	if slot >= 0:
 		strategy.slot_keep(slot)
 

@@ -235,6 +235,9 @@ docs/superpowers/specs/2026-12-23-hud-design.md.
 - The MISSIONS page is mission_page.gd (MissionPage), over the box the game clears; Strategy.mission_page still gives
   the game's own texts with their codes.
 - The pad on TACT: strategy_screen.gd `_pad_waypoint`, `_wp_cancel`. Test: `shot_padnav.gd`.
+- Autopilot targets are still the game's (+$1F: 1 = the base, 2.. = placed points, 6.. = vehicles); only the names
+  (Strategy.waypoint_name, the messages, the map's labels) and the order (World viewer._next_target) are the port's.
+- Guns: World viewer._move_gun, Strategy.has_turret. Test of both: `shot_route.gd`.
 - A unit's health is against the most hits it has been seen with (the record holds no maximum).
 - Test: `shot_hud2.gd` (headless for the checks; under xvfb, `-- cockpit_plane` etc. for single pictures).
 

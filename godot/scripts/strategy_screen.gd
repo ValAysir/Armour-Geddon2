@@ -2756,7 +2756,7 @@ func _route_draw(r: Array, colour: int, line: int, labels: bool, selected: int, 
 			var x: int = p[0] + 4
 			if x > 0x68:
 				x -= 0x0C
-			_print(PackedByteArray([0x1C, x, p[1] - 2, 0x1E, 0xF1, 0x31 + k]), false)
+			_print(PackedByteArray([0x1C, x, p[1] - 2, 0x1E, 0xF1, 0x30 + k if k > 0 else 0x48]), false)  # port: from the first one placed; the base H
 
 
 ## 0x8018: a line written into the planes picked by the low bits of the

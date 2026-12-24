@@ -1349,6 +1349,16 @@ func hardpoints(design: int) -> Array:
 	return out
 
 
+## Whether a vehicle has a gun on a turret: a hardpoint with bit 0 (the tanks).
+func has_turret(design: int) -> bool:
+	if not _turrets.has(design):
+		_turrets[design] = design >= 0 and hardpoints(design).any(func(h): return (h[3] & 1) != 0)
+	return _turrets[design]
+
+
+var _turrets := {}
+
+
 ## 0x1B7DA: where a hardpoint's 16x16 box is drawn in the vehicle box, a plan
 ## seen from above with the nose to the right.
 func hardpoint_rect(design: int, k: int) -> Rect2i:
@@ -1924,12 +1934,22 @@ func _target_lost(k: int) -> bool:
 ## 0x31E4: any vehicle reaching its target, on channel 0 for 40 frames: a
 ## beacon (n 6-11) "Vk TARGET REACHED" (0x4CC1), a waypoint "Vk WP-n REACHED"
 ## (0x4CD4; k and n patched in); and the log's "(k) TARGET REACHED" (0xD068).
+## Port: the route's points are numbered from the first one placed; point 0,
+## the base (target 1), is HOME.
 func target_reached(k: int, n: int) -> void:
 	if n > 5:
 		Game.message(0, 0x4CC1, 0x28, {2: 0x31 + k})
+	elif n == 1:  # "Vk HOME REACHED"
+		Game.message(0, 0x4CD4, 0x28, {2: 0x31 + k, 4: 0x48, 5: 0x4F, 6: 0x4D, 7: 0x45})
 	else:
-		Game.message(0, 0x4CD4, 0x28, {2: 0x31 + k, 7: 0x30 + n})
+		Game.message(0, 0x4CD4, 0x28, {2: 0x31 + k, 7: 0x30 + n - 1})
 	log_event(LOG_TARGET, k)
+
+
+## What the HUD calls an autopilot target (+$1F, either sign).
+static func waypoint_name(n: int) -> String:
+	n = absi(n)
+	return "HOME" if n == 1 else ("WP%d" % (n - 1) if n < 6 else "VWP%d" % (n - 5))
 
 
 ## Copies the running vehicle back into the slot (position, heading, target,

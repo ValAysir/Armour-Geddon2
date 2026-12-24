@@ -99,7 +99,6 @@ func _init() -> void:
 	var w: Node = current_scene
 	w.vehicle.engine = true  # launched with the engine off (\ starts it)
 	w._next_target(false)
-	w._next_target(false)
 	w._next_target(false)  # 3 = route point 2, open ground east of the mine
 	var gv: GroundVehicle = w.vehicle
 	var d0 := maxi(absi(gv.target_x - gv.x), absi(gv.target_z - gv.z))

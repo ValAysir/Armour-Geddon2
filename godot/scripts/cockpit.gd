@@ -493,7 +493,11 @@ func sight_image(pal: PackedColorArray, text: GameText, in_cockpit := true) -> I
 	if in_cockpit and waypoint != 0 and not sharp:
 		var t := PackedByteArray(waypoint_code)
 		var n := absi(waypoint)
-		t.append_array([0x1E, 0xFF, 0x01 if n < 6 else 0x56, 0x57, 0x50, (0x30 if n < 6 else 0x2B) + n, 0x0C])
+		# Port: numbered from the first one placed, the base is HOME (Strategy.waypoint_name).
+		if n == 1:
+			t.append_array([0x1E, 0xFF, 0x48, 0x4F, 0x4D, 0x45, 0x0C])
+		else:
+			t.append_array([0x1E, 0xFF, 0x01 if n < 6 else 0x56, 0x57, 0x50, (0x2F if n < 6 else 0x2B) + n, 0x0C])
 		if waypoint_range > 0xFDE8:
 			t.append_array(" - - ".to_ascii_buffer())
 		else:
