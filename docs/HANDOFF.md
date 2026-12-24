@@ -234,6 +234,7 @@ docs/superpowers/specs/2026-12-23-hud-design.md.
   Game.mission_page; a place of missions 10 and 11 goes when its last target does. Test: `shot_missions.gd`.
 - The MISSIONS page is mission_page.gd (MissionPage), over the box the game clears; Strategy.mission_page still gives
   the game's own texts with their codes.
+- The pad on TACT: strategy_screen.gd `_pad_waypoint`, `_wp_cancel`. Test: `shot_padnav.gd`.
 - A unit's health is against the most hits it has been seen with (the record holds no maximum).
 - Test: `shot_hud2.gd` (headless for the checks; under xvfb, `-- cockpit_plane` etc. for single pictures).
 

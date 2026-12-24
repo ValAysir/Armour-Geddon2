@@ -319,7 +319,7 @@ func _radials() -> void:
 	await _frames(2)
 	_check("L1 released: the menu closes", not w._radial_open())
 	sim.engine = true
-	# AUTOPILOT: WAYPOINT, the second of seven: right and up.
+	# AUTOPILOT: WAYPOINT, the second of eight: right and up.
 	_btn(JOY_BUTTON_LEFT_SHOULDER, true)
 	await _frames(2)
 	_axis(JOY_AXIS_RIGHT_X, 0.78)
@@ -331,7 +331,18 @@ func _radials() -> void:
 	_btn(JOY_BUTTON_LEFT_SHOULDER, false)
 	await _frames(2)
 	_check("L1 + right stick to AUTOPILOT WAYPOINT + A: target %d" % sim.target, sim.target != 0)
-	w._next_target(true)
+	# AUTOPILOT: OFF, the fourth: right and down.
+	_btn(JOY_BUTTON_LEFT_SHOULDER, true)
+	await _frames(2)
+	_axis(JOY_AXIS_RIGHT_X, 0.7)
+	_axis(JOY_AXIS_RIGHT_Y, 0.7)
+	await _frames(2)
+	await _tap_btn(JOY_BUTTON_A)
+	_axis(JOY_AXIS_RIGHT_X, 0.0)
+	_axis(JOY_AXIS_RIGHT_Y, 0.0)
+	_btn(JOY_BUTTON_LEFT_SHOULDER, false)
+	await _frames(2)
+	_check("L1 + right stick to AUTOPILOT OFF + A: target %d" % sim.target, sim.target == 0)
 	# R1: slot 2 (the second of six, up and to the right), empty: the hangar on it.
 	_btn(JOY_BUTTON_RIGHT_SHOULDER, true)
 	await _frames(2)

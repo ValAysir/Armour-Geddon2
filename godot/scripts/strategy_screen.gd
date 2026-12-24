@@ -968,7 +968,15 @@ func _pad_button(e: InputEventJoypadButton) -> void:
 			net_panel.close()
 		if not b in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]:
 			return
+	if wp_drag >= 0 and b in [JOY_BUTTON_START, JOY_BUTTON_BACK, JOY_BUTTON_B]:
+		_wp_cancel()
+		if b == JOY_BUTTON_B:
+			return
 	match b:
+		JOY_BUTTON_Y:
+			_pad_waypoint(true)
+		JOY_BUTTON_X:
+			_pad_waypoint(false)
 		JOY_BUTTON_START:  # the operations screen
 			if Game.started and save_mode == 0:
 				back_mode = mode
@@ -997,6 +1005,69 @@ func _pad_button(e: InputEventJoypadButton) -> void:
 				_pad_pos = (_pad_pos + Vector2(d)).clamp(Vector2.ZERO, Vector2(319, 199))
 				_pad_mouse_to(Vector2i(_pad_pos))
 			_pad_overlay.queue_redraw()
+
+
+## TACT, port: Y puts a waypoint where the pointer is at the end of the chosen
+## vehicle's route (snapping to a site as a dropped one does), X takes off the
+## one by the pointer, else the selected one. With no vehicle chosen on the
+## NAV panel: the one last driven, else the first that is up.
+func _pad_waypoint(add: bool) -> void:
+	if mode != HUB or not Game.started or save_mode != 0 or popup != null or wp_drag >= 0:
+		return
+	if nav_slot < 0:
+		var up := func(k: int) -> bool: return k >= 0 and strategy.slots[k].deployed and not Net.taken(k)
+		var k := Game.last_slot
+		if not up.call(k):
+			k = -1
+			for i in strategy.slots.size():
+				if up.call(i):
+					k = i
+					break
+		if k < 0:
+			strategy.say("NO VEHICLE IS OUT: CHOOSE ONE ON THE NAV PANEL")
+			return
+		nav_slot = k
+	var r := _route()
+	if add:
+		if not MAP_RECT.has_point(mouse):
+			return
+		if r.size() - 1 >= 4:
+			strategy.say("A ROUTE HAS FOUR WAYPOINTS AT MOST")
+			return
+		var p := [clampi(mouse.x, 0x13, 0xCC), clampi(mouse.y, 7, 0xC0), 0, 0]
+		strategy.snap_point(p, Vector2i(p[0], p[1]))
+		var last: Array = r[-1]
+		if absi(last[0] - p[0]) <= 3 and absi(last[1] - p[1]) <= 3:  # as one dropped on its neighbour
+			return
+		r.append(p)
+		nav_point = r.size() - 1
+	else:
+		var best := nav_point if nav_point > 0 and nav_point < r.size() else -1
+		var near := 8.0
+		for k in range(1, r.size()):
+			var d := Vector2(r[k][0], r[k][1]).distance_to(Vector2(mouse))
+			if d < near:
+				near = d
+				best = k
+		if best < 0:
+			return
+		r.remove_at(best)
+		nav_point = r.size() - 1 if r.size() > 1 else -1
+	_route_sent()
+
+
+## Port: B, or leaving the screen, while a waypoint is on the pointer: a new
+## one is dropped, one being moved goes back.
+func _wp_cancel() -> void:
+	var r := _route()
+	if wp_drag < r.size():
+		if wp_float:
+			r.remove_at(wp_drag)
+			nav_point = -1
+		else:
+			r[wp_drag] = wp_saved
+	wp_drag = -1
+	wp_float = false
 
 
 ## A in the hangar, as the drags would do it: the stores' item onto the
@@ -1069,6 +1140,15 @@ func _pad_draw() -> void:
 		var r := _focus_rect()
 		_pad_overlay.draw_rect(Rect2(r).grow(1.0), Color(1.0, 0.85, 0.2), false, 1.0)
 		return
+	if mode == HUB and Game.started and save_mode == 0 and popup == null and not net_panel.visible:
+		var hint := "Y ADD WAYPOINT    X REMOVE    A MOVE"
+		if wp_drag >= 0:
+			hint = "A PLACE    B CANCEL" if wp_float else "LET GO TO PLACE    B CANCEL"
+		if nav_slot >= 0:
+			hint = "VEHICLE %d    " % (nav_slot + 1) + hint
+		var wide := HudKit.width(hint, HudKit.SMALL)
+		_pad_overlay.draw_rect(Rect2(112 - wide / 2.0 - 3, 187, wide + 6, 8.5), Color(0, 0, 0, 0.7))
+		HudKit.text(_pad_overlay, Vector2(112, 187.5), hint, Color.WHITE, HudKit.SMALL, 0.5)
 	var p := Vector2(mouse) + Vector2(0.5, 0.5)
 	var arrow := PackedVector2Array([p, p + Vector2(0, 9), p + Vector2(2.5, 6.5), p + Vector2(5, 11),
 		p + Vector2(6.5, 10), p + Vector2(4.5, 6), p + Vector2(7, 6)])
@@ -2507,7 +2587,8 @@ func _wp_release() -> void:
 	wp_drag = -1
 	if k < 0 or k >= r.size():
 		return
-	if wp_frames < 10:
+	# Port: a slow press of the pad's A that moved nothing is a click too.
+	if wp_frames < 10 or (_pad_synth and r[k].slice(0, 2) == wp_saved.slice(0, 2)):
 		r[k] = wp_saved
 		if r.size() - 1 == 4:
 			return

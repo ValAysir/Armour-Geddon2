@@ -117,35 +117,35 @@ func _init() -> void:
 	_btn(JOY_BUTTON_LEFT_SHOULDER, true)
 	await _frames(2)
 	_check("3D: L1 opens the control menu with QUICK SAVE and QUICK LOAD (%s)" % [w.radial.items],
-		w._radial_open() and w.radial.items.slice(3, 5) == ["QUICK SAVE", "QUICK LOAD"])
+		w._radial_open() and w.radial.items.slice(4, 6) == ["QUICK SAVE", "QUICK LOAD"])
 	var lit: bool = Display.lit
-	await _l1_pick(5)
+	await _l1_pick(6)
 	await _frames(4)
 	_check("3D: L1, LOOK, A: %s -> %s" % [lit, Display.lit], Display.lit != lit and w._lit_built == Display.lit)
-	await _l1_pick(5)
+	await _l1_pick(6)
 	_check("3D: and back; it offers the %s look" % ("original" if lit else "modern"), Display.lit == lit
-		and w.control_items(true)[5] == "LOOK: " + ("ORIGINAL" if lit else "MODERN"))
+		and w.control_items(true)[6] == "LOOK: " + ("ORIGINAL" if lit else "MODERN"))
 	var names: bool = Display.names
-	await _l1_pick(6)
+	await _l1_pick(7)
 	_check("3D: L1, NAMES, A: %s -> %s" % [names, Display.names], Display.names != names
-		and w.control_items(true)[6] == "NAMES: " + ("OFF" if Display.names else "ON"))
-	await _l1_pick(6)
-	await _l1_pick(3)
+		and w.control_items(true)[7] == "NAMES: " + ("OFF" if Display.names else "ON"))
+	await _l1_pick(7)
+	await _l1_pick(4)
 	_check("3D: L1, QUICK SAVE, A: saved (%s)" % w.port_note, w.port_note == "QUICK SAVED")
 	w.vehicle.x += 30000
 	var x1: int = w.vehicle.x
 	scene0 = current_scene
-	await _l1_pick(4, false)
+	await _l1_pick(5, false)
 	_check("3D: L1, QUICK LOAD, A: asks YES / NO (%s %s)" % [w.radial.title, w.radial.items],
 		w._radial_open() and w.radial.title == "QUICK LOAD?" and w.radial.items == ["YES", "NO"])
 	await _l1_pick(1)
 	await _frames(3)
 	_check("3D: NO: nothing loaded, menu closed", current_scene == scene0 and w.vehicle.x == x1 and not w._radial_open())
-	await _l1_pick(4, false)
+	await _l1_pick(5, false)
 	_btn(JOY_BUTTON_LEFT_SHOULDER, false)
 	await _frames(2)
 	_check("3D: letting L1 go at the question cancels", current_scene == scene0 and not w._radial_open())
-	await _l1_pick(4, false)
+	await _l1_pick(5, false)
 	await _l1_pick(0)
 	w = await _new_scene()
 	_check("3D: YES loads: back in slot %d at %d (saved at %d)" % [w.slot, w.vehicle.x, x0],

@@ -167,8 +167,14 @@ def names_off(p):
     p.line([(18, 14), (112, 112)], 9)
 
 
+def autopilot_off(p):
+    waypoint(p)
+    p.line([(18, 14), (112, 112)], 20, 0)
+    p.line([(18, 14), (112, 112)], 9)
+
+
 DRAWN = [engine_on, engine_off, waypoint, beacon, save, load, yes, no, empty, hangar, look_modern, look_original,
-         names, names_off]
+         names, names_off, autopilot_off]
 
 
 def vehicle(path):

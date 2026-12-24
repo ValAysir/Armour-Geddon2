@@ -148,8 +148,8 @@ func _init() -> void:
 	w._draw_horizon()
 	_say("and on again", Display.names == names and h.labels.is_empty() != names)
 	w.radial.open("CONTROL", w.control_items(true), w.control_icons(true))
-	w.radial.chosen = 6
-	_say("the L1 menu's last item: %s" % w.radial.items[6], w.radial.items[6] == "NAMES: OFF")
+	w.radial.chosen = 7
+	_say("the L1 menu's last item: %s" % w.radial.items[7], w.radial.items[7] == "NAMES: OFF")
 	await _save("radial")
 	w.radial.close()
 	w.combat.player.scanner = 15

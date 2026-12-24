@@ -2748,12 +2748,12 @@ func _pad_button(b: int) -> void:
 
 ## The L1 menu: what each item would do now (stop a running engine, leave the modern look).
 static func control_icons(engine: bool) -> Array[String]:
-	return ["engine_off" if engine else "engine_on", "waypoint", "beacon", "save", "load",
+	return ["engine_off" if engine else "engine_on", "waypoint", "beacon", "autopilot_off", "save", "load",
 		"look_original" if Display.lit else "look_modern", "names_off" if Display.names else "names_on"]
 
 
 static func control_items(engine: bool) -> Array[String]:
-	return ["ENGINE " + ("OFF" if engine else "ON"), "AUTOPILOT: WAYPOINT", "AUTOPILOT: BEACON",
+	return ["ENGINE " + ("OFF" if engine else "ON"), "AUTOPILOT: WAYPOINT", "AUTOPILOT: BEACON", "AUTOPILOT: OFF",
 		"QUICK SAVE", "QUICK LOAD", "LOOK: " + ("ORIGINAL" if Display.lit else "MODERN"), "NAMES: " + ("OFF" if Display.names else "ON")]
 
 
@@ -2803,8 +2803,10 @@ func _radial_do(which: int, k: int) -> void:
 			2:
 				_next_beacon()  # as Ctrl+A
 			3:
+				_next_target(true)  # as Shift+A
+			4:
 				quick_save()
-			4:  # asks again (YES / NO) while L1 is still held
+			5:  # asks again (YES / NO) while L1 is still held
 				if not Game.quick_exists():
 					_quick_note("NO QUICK SAVE")
 				elif Pad.held(JOY_BUTTON_LEFT_SHOULDER):
@@ -2813,9 +2815,9 @@ func _radial_do(which: int, k: int) -> void:
 					radial.open("QUICK LOAD?", yes_no, ticks)
 					_radial_button_held = JOY_BUTTON_LEFT_SHOULDER
 					_radial_confirm = true
-			5:
-				Display.toggle_lit()  # as Ctrl+F2
 			6:
+				Display.toggle_lit()  # as Ctrl+F2
+			7:
 				Display.toggle_names()  # as Shift+N
 		return
 	var v: Strategy.VehicleSlot = strategy.slots[k]
