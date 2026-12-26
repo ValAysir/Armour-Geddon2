@@ -16,7 +16,7 @@ shapes, `sq3.py` decodes the screens, `adf.py` extracts files from ADF disk imag
 
 ## Testing the Godot project without a screen
 
-Godot 4.3 (standard build). From the `godot` folder:
+Godot 4.7 (standard build). From the `godot` folder:
 
     godot --headless --import
     godot --headless -s scripts/selftest.gd                               # screens
