@@ -159,9 +159,11 @@ detail to anything placed thousands of times, check RENDER_TOTAL_PRIMITIVES_IN_F
 
 ## Version history
 
-`remake` is a local git repository (22 December 2026; no remote). Left out by `.gitignore`: `original/` (the
-game's own files), `build/`, `backup/`, `godot/.godot/` and `.superpowers/`. `.gitattributes` keeps every file
-byte for byte. docs/ has screenshots with the original's artwork: look before publishing it anywhere.
+`remake` is a git repository, on GitHub as ValAysir/Armour-Geddon2 (private, 26 December 2026). Left out by
+`.gitignore`: `original/` (the game's own files), `build/`, `backup/`, `godot/.godot/`, `.superpowers/` and the
+pictures in `docs/`, which show the original's artwork. They were taken out of the history too, so commits before
+that date have other numbers than in older notes. `.gitattributes` keeps every file byte for byte.
+
 ## The enemy models (21 December 2026)
 
 ModernModels.BY_SHAPE maps shapes 18, 19, 20, 22, 24, 43 and 202 to models/enemy_*.gd; all their

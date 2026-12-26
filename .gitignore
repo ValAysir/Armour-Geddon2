@@ -1,5 +1,7 @@
 # The original game (copyright): bring your own copy
 original/
+# Pictures with the original's artwork
+docs/*.png
 # Made from the rest
 build/
 godot/.godot/
