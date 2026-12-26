@@ -3,7 +3,8 @@ extends Control
 ## plays first (CdPlayer with the intro's script); a key or a click skips it
 ## (the fire button and the left mouse button, 0x26C0; port: the pad's Start), then the OPS start
 ## screen. Without AG2INTRO and its .CD files, or with  -- --skip-intro  on the
-## command line (port only), the game goes straight to OPS.
+## command line (port only), the game goes straight to OPS. Without the
+## original's files at all, FilesPage says what to do.
 
 var view := TextureRect.new()
 var player: CdPlayer = null
@@ -14,6 +15,15 @@ func _ready() -> void:
 	view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	view.size = Vector2(320, 200)
 	add_child(view)
+	if not GameFiles.missing().is_empty() or GameFiles.other_version():
+		var page := FilesPage.new()
+		page.done.connect(_play)
+		add_child(page)
+		return
+	_play()
+
+
+func _play() -> void:
 	var path := GameFiles.path("AG2INTRO")
 	if path == "" or "--skip-intro" in OS.get_cmdline_user_args():
 		_leave.call_deferred()

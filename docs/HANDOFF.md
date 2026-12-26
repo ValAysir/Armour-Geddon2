@@ -150,7 +150,8 @@ Godot 4.7 with its export templates. From the `godot` folder:
 
     godot --headless --export-release "Steam Deck" ../build/<folder>/ArmourGeddon2.x86_64
 
-then copy `original/` beside the program (GameFiles looks there). The "Windows" preset makes the PC build the same way
+then copy `original/` beside the program (GameFiles looks there; without it FilesPage, files_page.gd, says what is
+needed, test `shot_files.gd`). Anything given to others goes without `original/`. The "Windows" preset makes the PC build the same way
 (ArmourGeddon2.exe): two players need the same build on both machines. The Deck runs it at 60 fps in the
 modern look. Keep the renderer on Compatibility (`project.godot`): Forward+ was the default before and
 added SSAO and glow. Keep the hills' near / far split (`WorldViewer._hill_lod`, HILL_NEAR): sculpting

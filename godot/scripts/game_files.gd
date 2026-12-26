@@ -6,12 +6,44 @@ extends RefCounted
 ## or from the folder given with  --  --game-dir=<path>.
 
 static var _dir := ""
+static var test_place := ""  # shot_files.gd
+
+## What the game cannot start without; AG2 (the end card), AG2INTRO, AG2EXTRO
+## and the .CD files (the intro and the endings) can be left out.
+const NEEDED := ["AG2.EXE", "themap.68k", "RESRC12.SQ3", "MANU9c.SQ3", "R&D6.SQ3", "CPBOT1.SQ3", "CPBOT3.SQ3", "NCP2R6.SQ3"]
+const AG2_MD5 := "1dbc83bc834de7e967b6652c5ff4c6a8"  # the version all the addresses are from
+
+
+## Where the files are, or should go: the folder beside the program (beside
+## the project when run from Godot).
+static func place() -> String:
+	if test_place != "":
+		return test_place
+	if dir() != "":
+		return _dir
+	if OS.has_feature("editor"):
+		return ProjectSettings.globalize_path("res://").path_join("../original").simplify_path()
+	return OS.get_executable_path().get_base_dir().path_join("original")
+
+
+static func missing() -> Array:
+	var at := place()
+	if not DirAccess.dir_exists_absolute(at):
+		return NEEDED.duplicate()
+	return NEEDED.filter(func(n): return find_in(at, n) == "")
+
+
+## An AG2.EXE, but not the one the remake is made from.
+static func other_version() -> bool:
+	return path("AG2.EXE") != "" and FileAccess.get_md5(path("AG2.EXE")) != AG2_MD5
 
 
 static func dir() -> String:
 	if _dir != "":
 		return _dir
 	var candidates: Array[String] = []
+	if test_place != "":
+		return test_place if find_in(test_place, "AG2.EXE") != "" else ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--game-dir="):
 			candidates.append(a.trim_prefix("--game-dir="))

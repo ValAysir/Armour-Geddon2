@@ -21,7 +21,7 @@ beside `godot/`, or beside the program in an exported build:
 
 `AG2.EXE`, `AG2`, `AG2INTRO`, `AG2EXTRO`, `themap.68k`, and all the `.SQ3` and `.CD` files.
 
-"Which game files", at the end, says which version of `AG2.EXE` works.
+Started without them, the game says what is missing and where it goes. "Which game files", at the end, says which version of `AG2.EXE` works.
 
 ## Layout
 
