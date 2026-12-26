@@ -241,6 +241,8 @@ docs/superpowers/specs/2026-12-23-hud-design.md.
 - Autopilot targets are still the game's (+$1F: 1 = the base, 2.. = placed points, 6.. = vehicles); only the names
   (Strategy.waypoint_name, the messages, the map's labels) and the order (World viewer._next_target) are the port's.
 - Guns: World viewer._move_gun, Strategy.has_turret. Test of both: `shot_route.gd`.
+- The README's pictures (docs/images) come from `shot_guide.gd` (the numbers on hud.png were added after); controller.svg is
+  drawn by hand. When a control changes, change README.md and docs/REFERENCE.md.
 - A unit's health is against the most hits it has been seen with (the record holds no maximum).
 - Test: `shot_hud2.gd` (headless for the checks; under xvfb, `-- cockpit_plane` etc. for single pictures).
 
