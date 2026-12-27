@@ -548,8 +548,12 @@ func sync_air(p: Aircraft, b: Body = null) -> void:
 
 # --- The frame ----------------------------------------------------------------
 
-## fire_held: the fire button; decoy: the decoy key was pressed this frame.
-func tick(fire_held: bool, decoy: bool) -> void:
+## fire_held: the fire button; decoy: the decoy key was pressed this frame;
+## press: the button went down since the last frame (it may have been let go
+## and pressed between two, which fire_held alone does not show).
+func tick(fire_held: bool, decoy: bool, press := false) -> void:
+	if press:
+		_spent.erase(player)
 	_recs = records()
 	for b in _recs:
 		b.targeted = false
@@ -585,7 +589,9 @@ func tick(fire_held: bool, decoy: bool) -> void:
 
 ## Port, two players: the partner's fire and flare on the host, as our own
 ## (0x1D0D4..0x1D120 does the same with the second player's words).
-func fire_for(k: int, fire_held: bool, decoy: bool, locked: bool) -> void:
+func fire_for(k: int, fire_held: bool, decoy: bool, locked: bool, press := false) -> void:
+	if press:
+		_spent.erase(players[k])
 	var was := player
 	var was_lock := lock_flag
 	var was_fired = fired_at
@@ -694,8 +700,12 @@ func _shields() -> void:
 
 
 ## 0xFE1C: the reload counts down; once it is out the button sets the fire flag.
-## Missiles also need a lock (0xFE52..0xFE6A).
+## Missiles also need a lock (0xFE52..0xFE6A). Port: only the laser, which has
+## no rounds, goes on firing while the button is held; anything else fires once
+## a press (the game: as fast as it reloads), when it can if not at once.
 func _fire_input(held: bool) -> bool:
+	if not held:
+		_spent.erase(player)
 	player.reload -= 1
 	if player.reload >= 0:
 		return false
@@ -704,7 +714,13 @@ func _fire_input(held: bool) -> bool:
 		return false
 	if _sel_type() == W.MISSILE and (player.lock == null or not lock_flag):
 		return false
+	if _spent.has(player) and _sel_type() != W.LASER:
+		return false
+	_spent[player] = true
 	return true
+
+
+var _spent := {}  # port: whose fire button, still held, has fired already (not in the record: nothing to save or send)
 
 
 func _sel_type() -> int:

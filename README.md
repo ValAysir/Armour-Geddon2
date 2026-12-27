@@ -58,7 +58,7 @@ to start the engine, then `Q` and `E` to pick and arm a weapon: nothing is armed
 
 | Key | What it does |
 |---|---|
-| `Space` or left mouse button | Fire |
+| `Space` or left mouse button | Fire: one shot a press; the laser goes on while you hold it |
 | `Q` or mouse wheel | Go through your weapons and equipment |
 | `E` or a quick right click | Arm the one highlighted, or switch the equipment on or off |
 | `T` / `Shift`+`T` | Next target / next building (the nearest your sight is picked for you) |
@@ -124,6 +124,7 @@ Works with the Steam Deck and with Xbox-style and other pads. The keyboard and m
 
 ![A controller with what each button does while driving or flying](docs/images/controller.svg)
 
+- **R2** fires one shot a press; the laser goes on while you hold it. Holding it after a shell, rocket or missile follows the shot.
 - **Weapons** picked with the D-pad are armed at once. Equipment, such as the cloak, is switched on and off with **R2**.
 - **A** does whatever fits where you are: takes the lift down if you stand still on one, teleports if you are under a pod, or
   refuels from a fuel pod while you hold it.

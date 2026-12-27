@@ -243,6 +243,8 @@ docs/superpowers/specs/2026-12-23-hud-design.md.
 - Guns: World viewer._move_gun, Strategy.has_turret. Test of both: `shot_route.gd`.
 - The README's pictures (docs/images) come from `shot_guide.gd` (the numbers on hud.png were added after); controller.svg is
   drawn by hand. When a control changes, change README.md and docs/REFERENCE.md.
+- One shot a press, but for the laser: Combat._fire_input (`_spent`), and World viewer._sample_fire for quick presses; the
+  partner's press goes over the line as "press". The game fired as fast as it reloaded. Test: `shot_fire.gd`.
 - A unit's health is against the most hits it has been seen with (the record holds no maximum).
 - Test: `shot_hud2.gd` (headless for the checks; under xvfb, `-- cockpit_plane` etc. for single pictures).
 

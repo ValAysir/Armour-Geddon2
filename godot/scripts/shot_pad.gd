@@ -239,17 +239,20 @@ func _buttons() -> void:
 	await _tap_btn(JOY_BUTTON_DPAD_UP)
 	_check("D-pad up: back to the first", p.sel == first)
 	var ammo: int = p.slots[p.sel][2]
+	p.gun = -60  # high enough to be in the air a while
 	_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	await _frames(12)
 	_check("R2 fires: ammo %d -> %d" % [ammo, p.slots[p.sel][2]], p.slots[p.sel][2] < ammo)
 	var seen := false
-	for i in 60:  # held past a second with shots in flight: the weapon camera
+	for i in 60:  # held on with the shot in flight: the weapon camera
 		await process_frame
 		seen = seen or w.views.kind == Views.WEAPON
 	_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
 	await _frames(3)
-	_check("R2 held > 1 s: weapon view seen %s, released: back to %d" % [seen, w.views.kind],
+	_check("R2 held: weapon view seen %s, released: back to %d" % [seen, w.views.kind],
 		seen and w.views.kind == Views.COCKPIT)
+	_check("and one shell went (%d left of %d)" % [p.slots[p.sel][2], ammo], p.slots[p.sel][2] == ammo - 1)
+	p.gun = 0
 	_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	await _frames(10)
 	_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)

@@ -2622,7 +2622,7 @@ var _pad_shield_acc := 0.0
 const PAD_SHIELD_TIME := 1.5  # seconds from none to full
 var _pad_fire_time := 0.0  # how long R2 has been held
 var _pad_view_before := -1  # the view R2's weapon camera came from (-1: not on it)
-const PAD_WEAPON_VIEW_HOLD := 1.0  # seconds of R2 before the weapon camera
+const PAD_WEAPON_VIEW_HOLD := 0.35  # seconds of R2 before the weapon camera (a press is one shot: a shell may be down in one)
 const PAD_VIEWS := [Views.COCKPIT, Views.NOSE, Views.SATELLITE, Views.EXTERNAL_1, Views.EXTERNAL_2,
 	Views.EXTERNAL_3, Views.FLYBY, Views.TARGET]
 const PAD_VIEW_KEYS := [KEY_1, KEY_2, KEY_3, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9]
@@ -2689,7 +2689,7 @@ func _pad_frame(delta: float) -> void:
 			_pad_view_before = -1
 		return
 	_pad_fire_time += delta
-	# Held: behind our shot in flight, and the next one when it is gone.
+	# Held: behind our shot in flight, another when it is gone if there is one.
 	if _pad_fire_time >= PAD_WEAPON_VIEW_HOLD and views.kind != Views.WEAPON:
 		var was: int = views.kind
 		if _weapon_view() and _pad_view_before < 0:
@@ -3198,6 +3198,28 @@ func _wreck_end() -> void:
 		_new_vehicle(design, w.x, w.z, w.heading & 0x7FF)
 
 
+# Port: the fire button is read every display frame, so that a quick press
+# between two game frames still fires, and one let go and pressed again counts
+# as a new press (Combat._fire_input).
+var _fire_down := false
+var _fire_pressed := false
+
+
+func _sample_fire(down: bool) -> void:
+	if down and not _fire_down:
+		_fire_pressed = true
+	_fire_down = down
+	if not driving or wreck != null:
+		_fire_pressed = false  # not kept for the next vehicle
+
+
+## For the next game frame: [held, or pressed since the last one; pressed].
+func _fire_input() -> Array:
+	var out := [_fire_down or _fire_pressed, _fire_pressed]
+	_fire_pressed = false
+	return out
+
+
 ## One game frame of weapons and damage, after the player's vehicle has moved.
 ## Returns true when the player's vehicle has been destroyed.
 func _combat_frame() -> bool:
@@ -3212,7 +3234,8 @@ func _combat_frame() -> bool:
 		_move_gun(8)
 	if plane == null:  # port: the pad's right stick moves the gun (up raises it)
 		_move_gun(_pad(JOY_AXIS_RIGHT_Y) * 8 / 127)
-	_world_frame(Input.is_key_pressed(KEY_SPACE) or _mouse_fire or _pad_fire, decoy_pressed)
+	var f := _fire_input()
+	_world_frame(f[0], decoy_pressed, f[1])
 	decoy_pressed = false
 	return p.destroyed
 
@@ -3563,7 +3586,7 @@ func _target_reached() -> void:
 ## are, copied back so the map and saves see it).
 ## One game frame of the world (Game.world_pass): a game frame here is 5
 ## vertical blanks of the clock. The driven vehicle has moved already.
-func _world_frame(fire: bool, decoy: bool) -> void:
+func _world_frame(fire: bool, decoy: bool, press := false) -> void:
 	strategy.vblank(5)
 	for k in Strategy.SLOTS:
 		var v: Strategy.VehicleSlot = strategy.slots[k]
@@ -3576,7 +3599,7 @@ func _world_frame(fire: bool, decoy: bool) -> void:
 	for i in combat.shots.size():
 		var s := combat.shots[i]
 		_shot_prev[i] = Vector3(s.x, -s.y, -s.z) * WorldMap.GODOT_SCALE if s.state >= 0 and not Combat.BOOMS.has(s.state) else null
-	Game.world_pass(slot if driving else -1, fire, decoy)
+	Game.world_pass(slot if driving else -1, fire, decoy, press)
 	if Game.ended():  # 0xBD66: straight out of the game
 		leaving = true
 		if is_inside_tree():
@@ -4552,6 +4575,7 @@ func _process(delta: float) -> void:
 	_cloud_drift += CLOUD_WIND * delta * clock.passes  # Display.lit: the clouds move with the game's time
 	_spin_rotors(delta)
 	_pad_frame(delta)
+	_sample_fire(Input.is_key_pressed(KEY_SPACE) or _mouse_fire or _pad_fire)
 	if watching:
 		_watch_frame(delta)
 		return

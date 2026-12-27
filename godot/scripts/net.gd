@@ -56,6 +56,7 @@ static var _act_n := 0  # guest: actions sent; host: the last one done
 static var _known: Array = []
 static var _guest_mini := 0  # the guest's own +$72 (Combat.mini_reload)
 static var _fire := false
+static var _press := false  # the partner pressed it since the last pass (Combat.tick)
 static var _decoy := false
 static var _lock := false
 static var _search: PacketPeerUDP
@@ -233,6 +234,7 @@ static func _release_partner() -> void:
 			_sent.erase("%s%d" % [x, partner_slot])
 	partner_slot = -1
 	_fire = false
+	_press = false
 	_decoy = false
 
 
@@ -560,6 +562,7 @@ static func before_pass() -> void:
 
 static func _guest_vehicle(d: Dictionary) -> void:
 	_fire = d.get("fire") == true
+	_press = _press or d.get("press") == true
 	_decoy = _decoy or d.get("decoy") == true
 	_lock = d.get("locked") == true
 	if d.get("v") is Dictionary:
@@ -572,7 +575,8 @@ static func guest_fire() -> void:
 	if not hosting() or partner_slot < 0:
 		return
 	_for_guest += 1
-	Game.combat.fire_for(partner_slot, _fire, _decoy, _lock)
+	Game.combat.fire_for(partner_slot, _fire or _press, _decoy, _lock, _press)
+	_press = false
 	_for_guest -= 1
 
 
@@ -608,7 +612,7 @@ static func after_pass() -> void:
 
 
 ## Guest, in place of a pass: the next of the host's, and our vehicle to it.
-static func guest_pass(driven: int, fire: bool, decoy: bool) -> void:
+static func guest_pass(driven: int, fire: bool, decoy: bool, press := false) -> void:
 	if driven < 0 and Game.combat.players.has(Game.combat.player):
 		Game.combat.release()
 	if driven < 0:  # the screens and the tower watch: all there is
@@ -630,7 +634,7 @@ static func guest_pass(driven: int, fire: bool, decoy: bool) -> void:
 		_send({"t": "know", "list": _known}, 1)
 		_known = []
 	if driven >= 0 and driven == my_slot:
-		_send({"t": "me", "v": NetState.vehicle(driven), "fire": fire, "decoy": decoy, "locked": Game.combat.lock_flag}, 1)
+		_send({"t": "me", "v": NetState.vehicle(driven), "fire": fire, "press": press, "decoy": decoy, "locked": Game.combat.lock_flag}, 1)
 
 
 static func _take(d: Dictionary) -> void:

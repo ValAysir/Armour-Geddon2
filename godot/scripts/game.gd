@@ -110,16 +110,16 @@ static func _new_combat() -> void:
 ## caller counts the clock (Strategy.vblank).
 ## Port, two players (Net): the guest takes the host's pass instead of
 ## running one; the host puts the partner's vehicle in before it.
-static func world_pass(driven := -1, fire := false, decoy := false) -> void:
+static func world_pass(driven := -1, fire := false, decoy := false, press := false) -> void:
 	if Net.guest():
-		Net.guest_pass(driven, fire, decoy)
+		Net.guest_pass(driven, fire, decoy, press)
 		return
 	Net.before_pass()
 	if driven < 0 and combat.players.has(combat.player):
 		combat.release()
 	strategy.slot_pass(shapes, driven)
 	combat.sync_slots(driven)
-	combat.tick(fire, decoy)
+	combat.tick(fire, decoy, press)
 	combat.repair_pass()  # 0x1CF76 -> 0x178D6
 	strategy.world_pass()
 	combat.slot_wrecks(driven)
