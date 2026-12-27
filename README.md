@@ -14,6 +14,8 @@ see "The original game's files" below.
 
 This is a fan project, not connected with or endorsed by the game's authors, publisher or rights holders.
 
+
+[![Watch the port in action on YouTube](https://img.youtube.com/vi/qA2MvH8hKK4/hqdefault.jpg)](https://youtu.be/qA2MvH8hKK4)
 [▶ Watch on YouTube](https://youtu.be/qA2MvH8hKK4)
 
 ## The original game's files
