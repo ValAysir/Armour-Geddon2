@@ -14,6 +14,8 @@ see "The original game's files" below.
 
 This is a fan project, not connected with or endorsed by the game's authors, publisher or rights holders.
 
+[▶ Watch on YouTube](https://youtu.be/qA2MvH8hKK4)
+
 ## The original game's files
 
 Take the files out of your own disks' ADF images (`tools/adf.py` does it) and put them in a folder named `original`,
